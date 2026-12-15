@@ -1,0 +1,44 @@
+{
+  "season": {
+    "week": 1,
+    "label": "Неделя 1 · стартовые бойцы"
+  },
+  "pets": [
+    {
+      "id": "old-tv",
+      "name": "Старый Телевизор",
+      "emoji": "📺",
+      "hp": 132,
+      "atk": 17,
+      "spd": 3,
+      "color": "#4de3c1",
+      "tagline": "5 лет — и 0 рекламы",
+      "author": "Влад",
+      "starter": true
+    },
+    {
+      "id": "kot-programmist",
+      "name": "Кот-Программист",
+      "emoji": "🐱",
+      "hp": 85,
+      "atk": 22,
+      "spd": 8,
+      "color": "#ffb347",
+      "tagline": "Вайбкодит быстрее всех",
+      "author": "Влад",
+      "starter": true
+    },
+    {
+      "id": "reklama-boss",
+      "name": "Реклама-Босс",
+      "emoji": "📢",
+      "hp": 72,
+      "atk": 28,
+      "spd": 5,
+      "color": "#ff4d6d",
+      "tagline": "30 секунд — и ты его запомнил",
+      "author": "Влад",
+      "starter": true
+    }
+  ]
+}

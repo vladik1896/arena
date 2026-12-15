@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#090c17">
+  <meta name="description" content="Арена питомцев — игра от подписчиков канала «Влад Починит».">
+  <title>Арена питомцев</title>
+  <link rel="stylesheet" href="assets/fonts.css">
+  <link rel="stylesheet" href="style.css">
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+</head>
+<body>
+  <div id="app">
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-mark">📺</span>
+        <div class="brand-text">
+          <span class="brand-name">Влад Починит</span>
+          <span class="brand-sub">вайбкодим с подписчиками</span>
+        </div>
+      </div>
+      <a class="top-link" href="https://t.me/vlad_po4init" target="_blank" rel="noopener">Telegram</a>
+    </header>
+
+    <!-- ============ ВЫБОР БОЙЦА ============ -->
+    <main id="screen-roster" class="screen is-active">
+      <section class="hero">
+        <div class="hero-kicker">⚔️ Битва подписчиков</div>
+        <h1 class="hero-title">АРЕНА<br><span>ПИТОМЦЕВ</span></h1>
+        <p class="hero-desc">Выбери бойца и отправь его в бой. Новые питомцы появляются из твоих комментов.</p>
+      </section>
+
+      <section class="stats-panel" aria-label="Твой счёт">
+        <div class="stat">
+          <span class="stat-ico">🏆</span>
+          <div><b id="stat-wins">0</b><small>побед</small></div>
+        </div>
+        <div class="stat">
+          <span class="stat-ico">💀</span>
+          <div><b id="stat-losses">0</b><small>поражений</small></div>
+        </div>
+        <div class="stat">
+          <span class="stat-ico">🔥</span>
+          <div><b id="stat-streak">0</b><small>серия</small></div>
+        </div>
+      </section>
+
+      <section class="roster-head">
+        <div>
+          <h2>Бойцы</h2>
+          <p id="season-label">Загрузка…</p>
+        </div>
+        <span id="roster-count" class="pill">0</span>
+      </section>
+
+      <div id="roster" class="roster" aria-live="polite">
+        <div class="loader">Загружаем бойцов…</div>
+      </div>
+
+      <section class="promo">
+        <div class="promo-emoji">✍️</div>
+        <h3>Хочешь своего бойца в игру?</h3>
+        <p>Кидай в комменты к рилсу имя и эмодзи. Самый залайканный коммент попадёт в Арену на следующей неделе.</p>
+        <div class="promo-actions">
+          <a class="btn btn-ghost btn-sm" href="https://www.instagram.com/vlad_po4init/" target="_blank" rel="noopener">Комментить в Instagram</a>
+          <a class="btn btn-ghost btn-sm" href="https://t.me/vlad_po4init" target="_blank" rel="noopener">Канал в Telegram</a>
+        </div>
+      </section>
+
+      <footer class="foot">Арена питомцев · v1.0 · Влад Починит</footer>
+
+      <div class="cta-dock" id="cta-dock">
+        <div class="cta-info">
+          <span class="cta-label">Твой боец</span>
+          <span class="cta-pet" id="cta-pet">не выбран</span>
+        </div>
+        <button id="btn-fight" class="btn btn-primary btn-fight" type="button" disabled>В БОЙ ⚔️</button>
+      </div>
+    </main>
+
+    <!-- ============ БОЙ ============ -->
+    <main id="screen-battle" class="screen">
+      <div class="battle-top">
+        <button id="battle-back" class="btn btn-ghost btn-sm" type="button">← К выбору</button>
+        <span class="battle-chip">АРЕНА</span>
+      </div>
+
+      <div class="battle-hud">
+        <div class="hud-side">
+          <div class="hud-name" id="player-name">—</div>
+          <div class="hpbar">
+            <div class="hpfill hpfill-player" id="player-hp"></div>
+            <span class="hptext" id="player-hptext">0/0</span>
+          </div>
+        </div>
+        <div class="vs-badge">VS</div>
+        <div class="hud-side hud-right">
+          <div class="hud-name" id="enemy-name">—</div>
+          <div class="hpbar">
+            <div class="hpfill hpfill-enemy" id="enemy-hp"></div>
+            <span class="hptext" id="enemy-hptext">0/0</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="arena" id="arena">
+        <div class="arena-stars" aria-hidden="true"></div>
+        <div class="arena-floor" aria-hidden="true"></div>
+        <div class="fighter fighter-player" id="fighter-player">
+          <div class="fighter-pod" aria-hidden="true"></div>
+          <div class="fighter-emoji" id="player-emoji">📺</div>
+        </div>
+        <div class="fighter fighter-enemy" id="fighter-enemy">
+          <div class="fighter-pod" aria-hidden="true"></div>
+          <div class="fighter-emoji" id="enemy-emoji">🐱</div>
+        </div>
+        <div class="float-layer" id="float-layer" aria-hidden="true"></div>
+        <div class="vs-pop" id="vs-pop" aria-hidden="true">VS</div>
+      </div>
+
+      <div class="battle-log" id="battle-log">Приготовились…</div>
+
+      <div class="battle-result hidden" id="battle-result">
+        <div class="result-card" id="result-card">
+          <div class="result-title" id="result-title">ПОБЕДА!</div>
+          <div class="result-emoji" id="result-emoji">🐱</div>
+          <p class="result-text" id="result-text"></p>
+          <div class="result-stats" id="result-stats"></div>
+          <div class="result-actions">
+            <button id="btn-again" class="btn btn-primary" type="button">ЕЩЁ БОЙ</button>
+            <button id="btn-share" class="btn btn-share" type="button">ПОДЕЛИТЬСЯ</button>
+            <button id="btn-to-roster" class="btn btn-ghost" type="button">К ВЫБОРУ</button>
+          </div>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <!-- ============ МОДАЛКА ШАРИНГА ============ -->
+  <div id="modal-share" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="share-title">
+    <div class="modal-card">
+      <button class="modal-close" id="modal-close" type="button" aria-label="Закрыть">✕</button>
+      <h3 id="share-title">Карточка боя</h3>
+      <img id="share-preview" alt="Карточка результата боя">
+      <p class="modal-hint">Зажми картинку и сохрани в фото для сторис — или поделись текстом в Telegram.</p>
+      <div class="modal-actions">
+        <button id="btn-tg-share" class="btn btn-share" type="button">В Telegram</button>
+        <a id="btn-download" class="btn btn-ghost" download="arena-result.png" href="#">Скачать</a>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast" role="status"></div>
+
+  <script src="app.js"></script>
+</body>
+</html>
