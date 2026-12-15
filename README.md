@@ -4,6 +4,10 @@
 канала «Влад Починит». Чистые HTML/CSS/JS, без сборки и бэкенда — личный счёт
 хранится в `localStorage`.
 
+- **Живая версия:** https://vladik1896.github.io/arena/
+- **Репозиторий:** https://github.com/vladik1896/arena
+- **Бот:** @OCCLocus_bot — кнопка меню «Арена» настроена через Bot API.
+
 ## Локальный запуск
 
 ```powershell
