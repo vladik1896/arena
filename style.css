@@ -1046,3 +1046,276 @@ body::before {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* ============================================================
+   ОБНОВЛЕНИЕ: умения, мана, ярость, ручное управление боем
+   ============================================================ */
+
+/* --- витрина --- */
+.roster-hint {
+  margin: 0 2px 10px;
+  font-size: 11px;
+  color: var(--muted);
+  line-height: 1.35;
+}
+.roster-hint b { color: var(--cyan); }
+.pet-wrap { position: relative; min-width: 0; display: flex; }
+.pet-wrap .pet-card { height: 100%; }
+.pet-check { left: 9px; right: auto; }
+.pet-info {
+  position: absolute;
+  top: 9px;
+  right: 9px;
+  z-index: 3;
+  width: 26px;
+  height: 26px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.38);
+  border: 1px solid var(--line-strong);
+  color: #dfe3ff;
+  font-family: var(--font-body);
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  -webkit-appearance: none;
+  appearance: none;
+}
+.pet-info:active { transform: scale(0.9); }
+.pet-stats { gap: 3px; }
+.chip { font-size: 10px; padding: 3px 6px; }
+
+/* --- HUD боя: мана, ярость, статусы --- */
+.mpbar {
+  height: 11px;
+  margin-top: 4px;
+  background: rgba(91, 108, 255, 0.12);
+  border-color: rgba(139, 123, 255, 0.22);
+}
+.mpfill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #5b6cff, #9d8cff);
+  box-shadow: 0 0 12px rgba(139, 123, 255, 0.55);
+  transition: width 0.3s cubic-bezier(0.3, 0.9, 0.4, 1);
+}
+.mpfill-enemy { background: linear-gradient(90deg, #7b5bff, #c05bff); }
+.mptext {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font-size: 8.5px;
+  font-weight: 700;
+  color: #fff;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.9);
+  pointer-events: none;
+}
+.hud-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+  min-height: 16px;
+  flex-wrap: wrap;
+}
+.hud-meta-right { justify-content: flex-end; }
+.rage-pips { display: inline-flex; gap: 3px; flex-shrink: 0; }
+.rage-pips span {
+  width: 14px;
+  height: 6px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  transition: background 0.25s ease, box-shadow 0.25s ease;
+}
+.rage-pips span.filled {
+  background: linear-gradient(90deg, #ff9a3d, #ff4d6d);
+  border-color: transparent;
+  box-shadow: 0 0 10px rgba(255, 90, 70, 0.8);
+}
+.rage-pips.full span { animation: ragePulse 0.9s ease-in-out infinite; }
+@keyframes ragePulse {
+  50% { box-shadow: 0 0 14px rgba(255, 150, 60, 1); filter: brightness(1.25); }
+}
+.status-row { display: flex; gap: 4px; flex-wrap: wrap; }
+.status-chip {
+  font-size: 9px;
+  font-weight: 700;
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.07);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  color: #dfe3ff;
+  white-space: nowrap;
+}
+.status-chip.shield { color: #8fe9ff; border-color: rgba(77, 180, 255, 0.35); background: rgba(77, 180, 255, 0.12); }
+.status-chip.buff { color: #ffd166; border-color: rgba(255, 209, 102, 0.35); background: rgba(255, 209, 102, 0.12); }
+
+/* --- бой: компактнее, чтобы влезли кнопки действий --- */
+body.in-battle .topbar { display: none; }
+body.in-battle #screen-battle { padding-top: 8px; padding-bottom: calc(12px + env(safe-area-inset-bottom)); }
+.arena {
+  flex: 0 0 auto;
+  height: clamp(210px, 31dvh, 300px);
+  min-height: 0;
+  padding: 6px 2px 34px;
+}
+.fighter-emoji { font-size: clamp(76px, 22vw, 108px); }
+.arena-floor { bottom: 14px; height: 44px; }
+
+/* --- панель действий игрока --- */
+.actions-panel {
+  margin-top: 10px;
+  padding: 10px;
+  border-radius: 20px;
+  background: rgba(11, 14, 30, 0.82);
+  border: 1px solid var(--line-strong);
+  box-shadow: 0 14px 34px -16px rgba(0, 0, 0, 0.9), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+.actions-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+  padding: 0 2px;
+}
+.turn-label {
+  font-family: var(--font-display);
+  font-size: 12px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--gold);
+}
+.actions-panel.is-enemy .turn-label { color: #ff8aa0; }
+.actions-panel.is-wait .turn-label { color: var(--muted); }
+.skills-info-btn {
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid var(--line-strong);
+  color: #dfe3ff;
+  font-family: var(--font-body);
+  font-size: 11px;
+  font-weight: 600;
+  border-radius: 999px;
+  padding: 5px 10px;
+  cursor: pointer;
+  -webkit-appearance: none;
+  appearance: none;
+}
+.skills-info-btn:active { transform: scale(0.96); }
+
+.actions-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.action-btn {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
+  text-align: left;
+  padding: 9px 10px 8px;
+  min-height: 74px;
+  border-radius: 16px;
+  border: 1px solid var(--line);
+  background: linear-gradient(160deg, rgba(34, 40, 78, 0.95), rgba(16, 19, 40, 0.95));
+  color: var(--text);
+  font-family: inherit;
+  cursor: pointer;
+  overflow: hidden;
+  transition: transform 0.12s ease, border-color 0.18s ease, box-shadow 0.18s ease, opacity 0.18s ease;
+  -webkit-appearance: none;
+  appearance: none;
+}
+.action-btn:active:not(:disabled) { transform: scale(0.97); }
+.action-btn:disabled { opacity: 0.42; cursor: default; filter: grayscale(0.35); }
+.action-btn .action-icon { font-family: var(--font-emoji); font-size: 22px; line-height: 1.1; }
+.action-btn .action-name { font-size: 12.5px; font-weight: 700; line-height: 1.2; padding-right: 46px; }
+.action-btn .action-sub { font-size: 10px; color: var(--muted); line-height: 1.25; margin-top: 1px; }
+.action-btn .action-cost {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  font-size: 9.5px;
+  font-weight: 700;
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: rgba(91, 108, 255, 0.18);
+  border: 1px solid rgba(139, 123, 255, 0.35);
+  color: #c9c4ff;
+  white-space: nowrap;
+}
+.action-btn.action-strike { border-color: rgba(255, 255, 255, 0.1); }
+.action-btn.action-strike .action-cost { background: rgba(255, 255, 255, 0.07); border-color: rgba(255, 255, 255, 0.1); color: var(--muted); }
+.action-btn.action-ult { border-color: rgba(255, 122, 69, 0.35); background: linear-gradient(160deg, rgba(60, 28, 42, 0.94), rgba(26, 15, 30, 0.96)); }
+.action-btn.action-ult .action-cost { background: rgba(255, 122, 69, 0.16); border-color: rgba(255, 122, 69, 0.4); color: #ffb38a; }
+.action-btn.action-ult.is-ready {
+  border-color: rgba(255, 209, 102, 0.85);
+  box-shadow: 0 0 0 1px rgba(255, 209, 102, 0.55), 0 10px 28px -10px rgba(255, 140, 60, 0.85), inset 0 0 24px -12px rgba(255, 180, 80, 0.9);
+  animation: ultReady 1.4s ease-in-out infinite;
+}
+.action-btn.action-ult.is-ready .action-cost { background: linear-gradient(135deg, #ffd166, #ff7a45); border-color: transparent; color: #1b1024; }
+@keyframes ultReady {
+  50% {
+    box-shadow: 0 0 0 1px rgba(255, 209, 102, 0.9), 0 12px 34px -8px rgba(255, 140, 60, 1), inset 0 0 30px -10px rgba(255, 190, 90, 1);
+  }
+}
+
+/* --- всплывающие эффекты --- */
+.float-num.heal { color: #7cf5b0; font-size: 26px; text-shadow: 0 3px 0 rgba(0, 0, 0, 0.6), 0 0 18px rgba(60, 230, 140, 0.8); }
+.float-num.shield { color: #8fe9ff; font-size: 24px; text-shadow: 0 3px 0 rgba(0, 0, 0, 0.6), 0 0 18px rgba(77, 180, 255, 0.8); }
+.float-num.buff { color: #ffd166; font-size: 24px; }
+.fighter.is-casting .fighter-emoji { animation: castPulse 0.45s ease; }
+@keyframes castPulse {
+  0%, 100% { transform: scale(1); filter: brightness(1); }
+  40% { transform: scale(1.14) translateY(-8px); filter: brightness(1.5) drop-shadow(0 0 26px rgba(255, 255, 255, 0.7)); }
+}
+
+/* --- модалка умений --- */
+.skills-card { text-align: left; padding: 18px 16px 14px; }
+.skills-head { text-align: center; padding: 0 24px; }
+.skills-emoji { font-family: var(--font-emoji); font-size: 56px; line-height: 1.05; filter: drop-shadow(0 10px 18px rgba(0, 0, 0, 0.45)); }
+.skills-head h3 { margin: 4px 0 2px; font-family: var(--font-display); font-weight: 400; font-size: 19px; text-transform: uppercase; letter-spacing: 0.02em; }
+.skills-head p { margin: 0 0 10px; font-size: 11.5px; color: var(--muted); }
+.skills-stats { display: flex; justify-content: center; flex-wrap: wrap; gap: 5px; }
+.skills-list { display: flex; flex-direction: column; gap: 8px; margin-top: 14px; }
+.skill-row { display: flex; gap: 10px; padding: 10px 11px; border-radius: 16px; background: rgba(255, 255, 255, 0.04); border: 1px solid var(--line); }
+.skill-row.is-ult { border-color: rgba(255, 122, 69, 0.35); background: linear-gradient(150deg, rgba(255, 122, 69, 0.12), rgba(255, 255, 255, 0.03)); }
+.skill-row.is-strike { opacity: 0.85; }
+.skill-ico { font-family: var(--font-emoji); font-size: 24px; line-height: 1.1; flex-shrink: 0; width: 30px; text-align: center; }
+.skill-main { flex: 1; min-width: 0; }
+.skill-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.skill-name { font-size: 13px; font-weight: 700; }
+.skill-badge {
+  font-size: 9px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(91, 108, 255, 0.18);
+  border: 1px solid rgba(139, 123, 255, 0.35);
+  color: #c9c4ff;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.skill-row.is-ult .skill-badge { background: rgba(255, 122, 69, 0.18); border-color: rgba(255, 122, 69, 0.45); color: #ffb38a; }
+.skill-row.is-strike .skill-badge { background: rgba(255, 255, 255, 0.06); border-color: rgba(255, 255, 255, 0.1); color: var(--muted); }
+.skill-desc { margin-top: 4px; font-size: 11.5px; line-height: 1.4; color: #cfd3ee; }
+.skills-foot { margin: 12px 2px 0; font-size: 10.5px; line-height: 1.4; color: var(--muted); text-align: center; }
+
+@media (max-height: 760px) {
+  .arena { height: clamp(170px, 27dvh, 220px); padding: 2px 2px 24px; }
+  .fighter-emoji { font-size: clamp(68px, 19vw, 92px); }
+  .actions-panel { margin-top: 8px; padding: 8px; }
+  .action-btn { min-height: 66px; padding: 7px 9px 7px; }
+  .fighter-pod { width: 104px; height: 24px; }
+}

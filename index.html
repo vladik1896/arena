@@ -54,6 +54,8 @@
         <span id="roster-count" class="pill">0</span>
       </section>
 
+      <p class="roster-hint">Выбери бойца. Кнопка <b>ⓘ</b> на карточке — его умения и характеристики.</p>
+
       <div id="roster" class="roster" aria-live="polite">
         <div class="loader">Загружаем бойцов…</div>
       </div>
@@ -93,6 +95,14 @@
             <div class="hpfill hpfill-player" id="player-hp"></div>
             <span class="hptext" id="player-hptext">0/0</span>
           </div>
+          <div class="hpbar mpbar">
+            <div class="mpfill" id="player-mp"></div>
+            <span class="mptext" id="player-mptext">0/0</span>
+          </div>
+          <div class="hud-meta">
+            <div class="rage-pips" id="player-rage" title="Шкала ярости: заполняется на 1 за ход, на 3/3 открывает ультимейт"><span></span><span></span><span></span></div>
+            <div class="status-row" id="player-status"></div>
+          </div>
         </div>
         <div class="vs-badge">VS</div>
         <div class="hud-side hud-right">
@@ -100,6 +110,14 @@
           <div class="hpbar">
             <div class="hpfill hpfill-enemy" id="enemy-hp"></div>
             <span class="hptext" id="enemy-hptext">0/0</span>
+          </div>
+          <div class="hpbar mpbar">
+            <div class="mpfill mpfill-enemy" id="enemy-mp"></div>
+            <span class="mptext" id="enemy-mptext">0/0</span>
+          </div>
+          <div class="hud-meta hud-meta-right">
+            <div class="status-row" id="enemy-status"></div>
+            <div class="rage-pips" id="enemy-rage" title="Шкала ярости противника"><span></span><span></span><span></span></div>
           </div>
         </div>
       </div>
@@ -120,6 +138,14 @@
       </div>
 
       <div class="battle-log" id="battle-log">Приготовились…</div>
+
+      <div class="actions-panel" id="actions-panel">
+        <div class="actions-head">
+          <span class="turn-label" id="turn-label">Твой ход</span>
+          <button class="skills-info-btn" id="btn-skills-battle" type="button">ⓘ Умения</button>
+        </div>
+        <div class="actions-grid" id="actions-grid"></div>
+      </div>
 
       <div class="battle-result hidden" id="battle-result">
         <div class="result-card" id="result-card">
@@ -148,6 +174,21 @@
         <button id="btn-tg-share" class="btn btn-share" type="button">В Telegram</button>
         <a id="btn-download" class="btn btn-ghost" download="arena-result.png" href="#">Скачать</a>
       </div>
+    </div>
+  </div>
+
+  <!-- ============ МОДАЛКА УМЕНИЙ ============ -->
+  <div id="modal-skills" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="skills-title">
+    <div class="modal-card skills-card">
+      <button class="modal-close" id="skills-close" type="button" aria-label="Закрыть">✕</button>
+      <div class="skills-head">
+        <div class="skills-emoji" id="skills-emoji">📺</div>
+        <h3 id="skills-title">Боец</h3>
+        <p id="skills-tagline"></p>
+        <div class="skills-stats" id="skills-stats"></div>
+      </div>
+      <div class="skills-list" id="skills-list"></div>
+      <p class="skills-foot">🔮 Мана восстанавливается на 5 за ход. 🔥 Ярость растёт на 1 за твой ход — на 3/3 открывается ультимейт.</p>
     </div>
   </div>
 

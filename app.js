@@ -1,5 +1,6 @@
 /* ============================================================
    АРЕНА ПИТОМЦЕВ — логика игры
+   Пошаговые бои: игрок выбирает действие, затем отвечает компьютер.
    ============================================================ */
 (() => {
   'use strict';
@@ -9,6 +10,22 @@
     channelUrl: 'https://t.me/vlad_po4init',
     instagramUrl: 'https://www.instagram.com/vlad_po4init/',
     storageKey: 'arena_pets_v1',
+  };
+
+  // Константы боевой системы
+  const MANA_REGEN = 5;       // сколько маны восстанавливается в начале своего хода
+  const RAGE_MAX = 3;         // делений ярости до ультимейта
+  const CRIT_CHANCE = 0.12;
+  const CRIT_MULT = 1.5;
+  const DODGE_PER_SPD = 0.022;
+  const DODGE_CAP = 0.22;
+
+  const STRIKE = {
+    name: 'Удар',
+    icon: '👊',
+    cost: 0,
+    power: 1.0,
+    desc: 'Обычный удар: 100% силы атаки. Не тратит ману.',
   };
 
   const tg = (window.Telegram && window.Telegram.WebApp) ? window.Telegram.WebApp : null;
@@ -88,10 +105,67 @@
     if (!Number.isFinite(n)) return fallback;
     return Math.max(min, Math.min(max, n));
   }
+  function clampNum(val, min, max, fallback) {
+    const n = Number(val);
+    if (!Number.isFinite(n)) return fallback;
+    return Math.max(min, Math.min(max, n));
+  }
+
+  function normalizeSkill(raw, fallbackName) {
+    if (!raw || typeof raw !== 'object') return null;
+    const hasBuff = Number(raw.buffMult) > 1;
+    const hasPower = Number(raw.power) > 0;
+    const healPercent = clampNum(raw.healPercent, 0, 0.9, 0);
+    const shieldPercent = clampNum(raw.shieldPercent, 0, 0.9, 0);
+    const lifesteal = clampNum(raw.lifesteal, 0, 1, 0);
+    const skill = {
+      name: String(raw.name || fallbackName || 'Умение').slice(0, 36),
+      icon: String(raw.icon || '✨').slice(0, 8),
+      cost: clampInt(raw.cost, 0, 99, 0),
+      power: hasPower ? clampNum(raw.power, 0, 5, 0) : 0,
+      healPercent,
+      shieldPercent,
+      lifesteal,
+      buffMult: hasBuff ? clampNum(raw.buffMult, 1, 3, 1) : 1,
+      buffTurns: hasBuff ? clampInt(raw.buffTurns, 1, 5, 2) : 0,
+      desc: String(raw.desc || '').slice(0, 260),
+    };
+    if (skill.power === 0 && healPercent === 0 && shieldPercent === 0 && lifesteal === 0 && skill.buffMult <= 1) {
+      return null;
+    }
+    return skill;
+  }
+
+  function defaultSkills() {
+    return [
+      normalizeSkill({
+        name: 'Магический удар', icon: '✨', cost: 8, power: 1.25,
+        desc: 'Простой магический удар: 125% урона.',
+      }),
+      normalizeSkill({
+        name: 'Магический щит', icon: '🛡️', cost: 11, shieldPercent: 0.25,
+        desc: 'Ставит щит на 25% максимального здоровья.',
+      }),
+    ];
+  }
 
   function normalizePet(p) {
     if (!p || !p.id || !p.name) return null;
     const color = /^#[0-9a-fA-F]{3,8}$/.test(String(p.color || '')) ? String(p.color) : '#8b7bff';
+    let skills = Array.isArray(p.skills)
+      ? p.skills.map((s, i) => normalizeSkill(s, 'Умение ' + (i + 1))).filter(Boolean).slice(0, 2)
+      : [];
+    if (skills.length < 2) {
+      const fallback = defaultSkills();
+      while (skills.length < 2) skills.push(fallback[skills.length]);
+    }
+    let ultimate = normalizeSkill(p.ultimate, 'Ультимейт');
+    if (!ultimate) {
+      ultimate = normalizeSkill({
+        name: 'Решающий удар', icon: '💥', power: 1.8,
+        desc: 'Мощный удар: 180% урона. Не промахивается.',
+      });
+    }
     return {
       id: String(p.id),
       name: String(p.name).slice(0, 40),
@@ -99,10 +173,13 @@
       hp: clampInt(p.hp, 1, 999, 100),
       atk: clampInt(p.atk, 1, 99, 15),
       spd: clampInt(p.spd, 1, 99, 5),
+      mana: clampInt(p.mana, 1, 200, 40),
       color,
       tagline: String(p.tagline || '').slice(0, 80),
       author: String(p.author || 'Подписчик').slice(0, 30),
       starter: Boolean(p.starter),
+      skills,
+      ultimate,
     };
   }
 
@@ -154,6 +231,9 @@
     roster.innerHTML = '';
     state.pets.forEach((pet) => {
       const selected = pet.id === store.selectedId;
+      const wrap = document.createElement('div');
+      wrap.className = 'pet-wrap';
+
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'pet-card' + (selected ? ' is-selected' : '');
@@ -169,11 +249,26 @@
           <span class="chip"><i>❤️</i>${pet.hp}</span>
           <span class="chip"><i>⚔️</i>${pet.atk}</span>
           <span class="chip"><i>⚡</i>${pet.spd}</span>
+          <span class="chip"><i>🔮</i>${pet.mana}</span>
         </span>
         <span class="pet-author">${pet.starter ? 'стартовый боец' : 'от ' + escapeHtml(pet.author)}</span>
       `;
       btn.addEventListener('click', () => selectPet(pet.id));
-      roster.appendChild(btn);
+
+      const info = document.createElement('button');
+      info.type = 'button';
+      info.className = 'pet-info';
+      info.textContent = 'ⓘ';
+      info.setAttribute('aria-label', 'Умения бойца ' + pet.name);
+      info.title = 'Умения и характеристики';
+      info.addEventListener('click', (e) => {
+        e.stopPropagation();
+        openSkillsModal(pet);
+      });
+
+      wrap.appendChild(btn);
+      wrap.appendChild(info);
+      roster.appendChild(wrap);
     });
   }
 
@@ -202,13 +297,80 @@
 
   function showScreen(name) {
     document.querySelectorAll('.screen').forEach((el) => el.classList.remove('is-active'));
+    document.body.classList.toggle('in-battle', name === 'battle');
     $(name === 'battle' ? 'screen-battle' : 'screen-roster').classList.add('is-active');
     window.scrollTo(0, 0);
   }
 
   // ----------------------------------------------------------
-  // Бой: запуск и UI
+  // Модалка умений
   // ----------------------------------------------------------
+  function actionHint(a) {
+    const parts = [];
+    if (a.power > 0) parts.push(`${Math.round(a.power * 100)}% урона`);
+    if (a.healPercent > 0) parts.push(`+${Math.round(a.healPercent * 100)}% HP`);
+    if (a.shieldPercent > 0) parts.push(`щит ${Math.round(a.shieldPercent * 100)}%`);
+    if (a.lifesteal > 0) parts.push(`вампиризм ${Math.round(a.lifesteal * 100)}%`);
+    if (a.buffMult > 1) parts.push(`+${Math.round((a.buffMult - 1) * 100)}% атаки`);
+    return parts.join(' · ') || 'особое умение';
+  }
+
+  function skillRowHtml(skill, badge, rowClass) {
+    return `
+      <div class="skill-row ${rowClass || ''}">
+        <div class="skill-ico">${escapeHtml(skill.icon)}</div>
+        <div class="skill-main">
+          <div class="skill-top">
+            <span class="skill-name">${escapeHtml(skill.name)}</span>
+            <span class="skill-badge">${escapeHtml(badge)}</span>
+          </div>
+          <div class="skill-desc">${escapeHtml(skill.desc || actionHint(skill))}</div>
+        </div>
+      </div>`;
+  }
+
+  function openSkillsModal(pet) {
+    if (!pet) return;
+    $('skills-emoji').textContent = pet.emoji;
+    $('skills-title').textContent = pet.name;
+    $('skills-tagline').textContent = pet.tagline || '';
+    $('skills-stats').innerHTML = `
+      <span class="chip"><i>❤️</i>${pet.hp}</span>
+      <span class="chip"><i>⚔️</i>${pet.atk}</span>
+      <span class="chip"><i>⚡</i>${pet.spd}</span>
+      <span class="chip"><i>🔮</i>${pet.mana} MP</span>
+    `;
+    const rows = [];
+    rows.push(skillRowHtml(STRIKE, '0 MP', 'is-strike'));
+    pet.skills.forEach((s) => rows.push(skillRowHtml(s, `${s.cost} MP`, '')));
+    rows.push(skillRowHtml(pet.ultimate, '🔥 ульта', 'is-ult'));
+    $('skills-list').innerHTML = rows.join('');
+    $('modal-skills').classList.remove('hidden');
+  }
+
+  function closeSkillsModal() {
+    $('modal-skills').classList.add('hidden');
+  }
+
+  // ----------------------------------------------------------
+  // Бой: константы и состояние бойца
+  // ----------------------------------------------------------
+  function makeFighter(pet, side) {
+    return {
+      pet,
+      side,
+      hp: pet.hp,
+      maxHp: pet.hp,
+      mana: pet.mana,
+      maxMana: pet.mana,
+      rage: 0,
+      shield: 0,
+      buffMult: 1,
+      buffTurns: 0,
+      buffActive: false,
+    };
+  }
+
   function pickOpponent(playerId) {
     const pool = state.pets.filter((p) => p.id !== playerId);
     if (!pool.length) return null;
@@ -216,15 +378,19 @@
   }
 
   function alive(token) {
-    return state.battle && state.battle.token === token;
+    return !!(state.battle && state.battle.token === token && !state.battle.finished);
   }
 
-  function setHp(side, hp, max) {
-    const pct = Math.max(0, Math.min(100, (hp / max) * 100));
-    const bar = $(side + '-hp');
-    bar.style.width = pct + '%';
-    bar.classList.toggle('low', hp > 0 && pct <= 28);
-    $(side + '-hptext').textContent = `${Math.max(0, hp)}/${max}`;
+  function buildActions(pet) {
+    return [
+      { key: 'strike', type: 'strike', action: Object.assign({}, STRIKE) },
+      ...pet.skills.map((s, i) => ({
+        key: 'skill-' + i,
+        type: 'skill',
+        action: Object.assign({}, s, { key: 'skill-' + i, type: 'skill' }),
+      })),
+      { key: 'ult', type: 'ult', action: Object.assign({}, pet.ultimate, { key: 'ult', type: 'ult' }) },
+    ];
   }
 
   function setLog(text) {
@@ -251,16 +417,116 @@
     setTimeout(remove, 1200);
   }
 
+  // ----------------------------------------------------------
+  // HUD
+  // ----------------------------------------------------------
+  function updateSideHud(side, f) {
+    const hpPct = Math.max(0, Math.min(100, (f.hp / f.maxHp) * 100));
+    const hpEl = $(side + '-hp');
+    hpEl.style.width = hpPct + '%';
+    hpEl.classList.toggle('low', f.hp > 0 && hpPct <= 28);
+    $(side + '-hptext').textContent = `${Math.max(0, f.hp)}/${f.maxHp}`;
+
+    const mpPct = Math.max(0, Math.min(100, (f.mana / f.maxMana) * 100));
+    $(side + '-mp').style.width = mpPct + '%';
+    $(side + '-mptext').textContent = `${Math.max(0, f.mana)}/${f.maxMana} MP`;
+
+    const rageEl = $(side + '-rage');
+    rageEl.querySelectorAll('span').forEach((pip, i) => {
+      pip.classList.toggle('filled', i < f.rage);
+    });
+    rageEl.classList.toggle('full', f.rage >= RAGE_MAX);
+
+    const status = [];
+    if (f.shield > 0) status.push(`<span class="status-chip shield">🛡 ${f.shield}</span>`);
+    if (f.buffTurns > 0) {
+      status.push(`<span class="status-chip buff">💪 +${Math.round((f.buffMult - 1) * 100)}% ×${f.buffTurns}</span>`);
+    }
+    $(side + '-status').innerHTML = status.join('');
+  }
+
+  function updateHud() {
+    const b = state.battle;
+    if (!b) return;
+    updateSideHud('player', b.p);
+    updateSideHud('enemy', b.e);
+  }
+
+  // ----------------------------------------------------------
+  // Панель действий игрока
+  // ----------------------------------------------------------
+  function renderActions() {
+    const b = state.battle;
+    const grid = $('actions-grid');
+    const panel = $('actions-panel');
+    const label = $('turn-label');
+    if (!b) { grid.innerHTML = ''; return; }
+
+    const p = b.p;
+    const phase = b.phase;
+    panel.classList.toggle('is-enemy', phase === 'enemy');
+    panel.classList.toggle('is-wait', !(phase === 'player' || phase === 'enemy'));
+
+    if (phase === 'player') label.textContent = `Раунд ${b.round} · твой ход`;
+    else if (phase === 'enemy') label.textContent = `Раунд ${b.round} · ход противника…`;
+    else if (phase === 'finished') label.textContent = 'Бой окончен';
+    else if (phase === 'intro') label.textContent = 'Бой начинается…';
+    else if (phase === 'animating') label.textContent = `Раунд ${b.round} · бой идёт…`;
+    else label.textContent = '…';
+
+    const actions = buildActions(p.pet);
+    grid.innerHTML = '';
+    actions.forEach(({ key, type, action }) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      let disabled = phase !== 'player';
+      if (type === 'skill' && p.mana < action.cost) disabled = true;
+      if (type === 'skill' && action.power === 0 && action.healPercent > 0
+          && action.shieldPercent === 0 && action.buffMult <= 1 && p.hp >= p.maxHp) {
+        disabled = true; // лечение при полном HP бессмысленно
+      }
+      if (type === 'ult' && p.rage < RAGE_MAX) disabled = true;
+      btn.disabled = disabled;
+      btn.className = 'action-btn action-' + type;
+      if (type === 'ult' && p.rage >= RAGE_MAX) btn.classList.add('is-ready');
+
+      let badge;
+      if (type === 'strike') badge = '0 MP';
+      else if (type === 'ult') badge = p.rage >= RAGE_MAX ? '🔥 ГОТОВО' : `🔥 ${p.rage}/${RAGE_MAX}`;
+      else badge = `${action.cost} MP`;
+
+      btn.title = action.desc || action.name;
+      btn.innerHTML = `
+        <span class="action-cost">${escapeHtml(badge)}</span>
+        <span class="action-icon">${escapeHtml(action.icon)}</span>
+        <span class="action-name">${escapeHtml(action.name)}</span>
+        <span class="action-sub">${escapeHtml(actionHint(action))}</span>
+      `;
+      btn.addEventListener('click', () => onPlayerAction(key));
+      grid.appendChild(btn);
+    });
+  }
+
+  // ----------------------------------------------------------
+  // Запуск боя
+  // ----------------------------------------------------------
   function startBattle() {
-    const player = getPet(store.selectedId);
-    if (!player) { toast('Сначала выбери бойца'); return; }
-    const enemy = pickOpponent(player.id) || player;
+    const playerPet = getPet(store.selectedId);
+    if (!playerPet) { toast('Сначала выбери бойца'); return; }
+    const enemyPet = pickOpponent(playerPet.id) || playerPet;
 
     const token = ++state.battleToken;
-    state.battle = { player, enemy, token, finished: false };
+    state.battle = {
+      token,
+      round: 0,
+      phase: 'intro',
+      finished: false,
+      p: makeFighter(playerPet, 'player'),
+      e: makeFighter(enemyPet, 'enemy'),
+    };
+    const b = state.battle;
 
-    const result = $('battle-result');
-    result.classList.add('hidden');
+    $('battle-result').classList.add('hidden');
     $('result-card').className = 'result-card';
     $('float-layer').innerHTML = '';
     $('battle-log').textContent = 'Бойцы выходят на арену…';
@@ -272,140 +538,313 @@
     const fe = $('fighter-enemy');
     fp.className = 'fighter fighter-player';
     fe.className = 'fighter fighter-enemy';
-    fp.style.setProperty('--accent', player.color);
-    fe.style.setProperty('--accent', enemy.color);
-    $('player-emoji').textContent = player.emoji;
-    $('enemy-emoji').textContent = enemy.emoji;
-    $('player-name').textContent = player.name;
-    $('enemy-name').textContent = enemy.name;
-    setHp('player', player.hp, player.hp);
-    setHp('enemy', enemy.hp, enemy.hp);
+    fp.style.setProperty('--accent', playerPet.color);
+    fe.style.setProperty('--accent', enemyPet.color);
+    $('player-emoji').textContent = playerPet.emoji;
+    $('enemy-emoji').textContent = enemyPet.emoji;
+    $('player-name').textContent = playerPet.name;
+    $('enemy-name').textContent = enemyPet.name;
     $('battle-back').disabled = true;
 
+    updateHud();
+    renderActions();
     showScreen('battle');
-    runBattle(token);
+    runIntro(token);
   }
 
-  async function runBattle(token) {
+  async function runIntro(token) {
     const b = state.battle;
     if (!b || b.token !== token) return;
-    const { player, enemy } = b;
     const arena = $('arena');
-
-    // интро VS
     arena.classList.remove('is-intro');
     void arena.offsetWidth;
     arena.classList.add('is-intro');
-    setLog(`${player.emoji} ${player.name} против ${enemy.emoji} ${enemy.name}`);
+    setLog(`${b.p.pet.emoji} ${b.p.pet.name} против ${b.e.pet.emoji} ${b.e.pet.name}`);
+    hapticImpact('light');
     await sleep(950);
     if (!alive(token)) return;
     arena.classList.remove('is-intro');
-
-    let hpP = player.hp;
-    let hpE = enemy.hp;
-
-    let playerTurn;
-    if (player.spd === enemy.spd) playerTurn = Math.random() < 0.5;
-    else playerTurn = player.spd > enemy.spd;
-
-    setLog(playerTurn
-      ? `⚡ ${player.name} быстрее — бьёт первым!`
-      : `⚡ ${enemy.name} быстрее — бьёт первым!`);
-    await sleep(600);
-    if (!alive(token)) return;
-
-    let guard = 0;
-    while (hpP > 0 && hpE > 0 && guard++ < 300) {
-      if (!alive(token)) return;
-      if (playerTurn) {
-        const res = await performAttack(token, 'player', player, enemy);
-        if (!res) return;
-        if (res.hit) hpE = Math.max(0, hpE - res.dmg);
-        setHp('enemy', hpE, enemy.hp);
-        if (hpE <= 0) break;
-      } else {
-        const res = await performAttack(token, 'enemy', enemy, player);
-        if (!res) return;
-        if (res.hit) hpP = Math.max(0, hpP - res.dmg);
-        setHp('player', hpP, player.hp);
-        if (hpP <= 0) break;
-      }
-      playerTurn = !playerTurn;
-    }
-    if (!alive(token)) return;
-
-    const playerWon = hpE <= 0;
-    const defeatedSide = playerWon ? 'enemy' : 'player';
-    const defeated = playerWon ? enemy : player;
-    $(defeatedSide === 'enemy' ? 'fighter-enemy' : 'fighter-player').classList.add('is-defeated');
-    setLog(`💀 ${defeated.name} повержен!`);
-    await sleep(950);
-    if (!alive(token)) return;
-
-    finishBattle(token, playerWon);
+    startPlayerTurn(token);
   }
 
-  async function performAttack(token, side, attacker, defender) {
+  function startPlayerTurn(token) {
+    const b = state.battle;
+    if (!b || b.token !== token || b.finished) return;
+    b.round += 1;
+    const p = b.p;
+    p.mana = Math.min(p.maxMana, p.mana + MANA_REGEN);
+    p.rage = Math.min(RAGE_MAX, p.rage + 1);
+    p.buffActive = p.buffTurns > 0;
+    b.phase = 'player';
+    updateHud();
+    renderActions();
+    setLog(`Раунд ${b.round}. Твой ход — выбери действие${p.rage >= RAGE_MAX ? '. Ультимейт готов! 🔥' : ''}`);
+  }
+
+  // ----------------------------------------------------------
+  // Действия игрока
+  // ----------------------------------------------------------
+  function onPlayerAction(key) {
+    const b = state.battle;
+    if (!b || b.phase !== 'player' || b.finished) return;
+    const p = b.p;
+    const entry = buildActions(p.pet).find((x) => x.key === key);
+    if (!entry) return;
+    const action = entry.action;
+
+    if (entry.type === 'skill' && p.mana < action.cost) return;
+    if (entry.type === 'ult' && p.rage < RAGE_MAX) return;
+
+    hapticImpact('light');
+    b.phase = 'animating';
+    if (entry.type === 'skill') p.mana -= action.cost;
+    if (entry.type === 'ult') p.rage = 0;
+    updateHud();
+    renderActions();
+
+    const token = b.token;
+    (async () => {
+      const res = await executeAction(token, 'player', action);
+      if (!alive(token) || !res) return;
+      if (b.e.hp <= 0) {
+        await endBattle(token, true);
+        return;
+      }
+      await sleep(480);
+      if (!alive(token)) return;
+      await enemyTurn(token);
+    })();
+  }
+
+  // ----------------------------------------------------------
+  // Ход компьютера (всегда после игрока)
+  // ----------------------------------------------------------
+  function chooseEnemyAction(e, target) {
+    const pet = e.pet;
+    if (e.rage >= RAGE_MAX) {
+      return Object.assign({}, pet.ultimate, { type: 'ult', key: 'ult' });
+    }
+    const skills = pet.skills.map((s, i) => Object.assign({}, s, { type: 'skill', key: 'skill-' + i }));
+    const affordable = skills.filter((s) => e.mana >= s.cost);
+    const hpRatio = e.hp / e.maxHp;
+
+    const heal = affordable
+      .filter((s) => s.healPercent > 0)
+      .sort((a, b) => b.healPercent - a.healPercent)[0];
+    if (heal && hpRatio <= 0.45) return heal;
+
+    const shield = affordable
+      .filter((s) => s.shieldPercent > 0)
+      .sort((a, b) => b.shieldPercent - a.shieldPercent)[0];
+    if (shield && hpRatio <= 0.65 && e.shield < e.maxHp * 0.1) return shield;
+
+    const buff = affordable
+      .filter((s) => s.buffMult > 1)
+      .sort((a, b) => b.buffMult - a.buffMult)[0];
+    if (buff && e.buffTurns === 0 && hpRatio > 0.5) return buff;
+
+    const dmg = affordable
+      .filter((s) => s.power > 0)
+      .sort((a, b) => (b.power * (1 + (b.lifesteal || 0))) - (a.power * (1 + (a.lifesteal || 0))));
+    if (dmg.length) return dmg[0];
+
+    return Object.assign({}, STRIKE, { type: 'strike', key: 'strike' });
+  }
+
+  async function enemyTurn(token) {
+    const b = state.battle;
+    if (!b || b.token !== token || b.finished) return;
+    const e = b.e;
+    e.mana = Math.min(e.maxMana, e.mana + MANA_REGEN);
+    e.rage = Math.min(RAGE_MAX, e.rage + 1);
+    e.buffActive = e.buffTurns > 0;
+    b.phase = 'enemy';
+    updateHud();
+    renderActions();
+    await sleep(650);
+    if (!alive(token)) return;
+
+    const action = chooseEnemyAction(e, b.p);
+    if (action.type === 'skill') e.mana -= action.cost;
+    if (action.type === 'ult') e.rage = 0;
+    updateHud();
+
+    const res = await executeAction(token, 'enemy', action);
+    if (!alive(token) || !res) return;
+    if (b.p.hp <= 0) {
+      await endBattle(token, false);
+      return;
+    }
+    await sleep(520);
+    if (!alive(token)) return;
+    startPlayerTurn(token);
+  }
+
+  // ----------------------------------------------------------
+  // Выполнение действия (общее для игрока и компьютера)
+  // ----------------------------------------------------------
+  async function executeAction(token, side, action) {
+    const b = state.battle;
+    if (!b) return null;
     const isPlayer = side === 'player';
+    const me = isPlayer ? b.p : b.e;
+    const foe = isPlayer ? b.e : b.p;
     const atkEl = $(isPlayer ? 'fighter-player' : 'fighter-enemy');
     const defEl = $(isPlayer ? 'fighter-enemy' : 'fighter-player');
-    const defSide = isPlayer ? 'enemy' : 'player';
-    const arena = $('arena');
+    const foeSide = isPlayer ? 'enemy' : 'player';
+    const isUlt = action.type === 'ult';
+    const hasDamage = (action.power || 0) > 0;
 
-    // шанс уклонения у более быстрого
-    const dodgeChance = Math.max(0, Math.min(0.2, (defender.spd - attacker.spd) * 0.015));
-    const dodged = Math.random() < dodgeChance;
+    let dealt = 0;
+    let dodged = false;
+    let crit = false;
 
-    atkEl.classList.remove('is-attacking');
-    void atkEl.offsetWidth;
-    atkEl.classList.add('is-attacking');
+    setLog(`${isPlayer ? '' : '🤖 '}${action.icon} ${me.pet.name} использует «${action.name}»`);
     hapticImpact('light');
 
-    if (dodged) {
-      await sleep(170);
-      if (!alive(token)) return null;
-      spawnFloat(defSide, 'мимо', 'miss');
-      setLog(`💨 ${defender.emoji} ${defender.name} уклоняется!`);
-      await sleep(540);
-      if (!alive(token)) return null;
-      atkEl.classList.remove('is-attacking');
-      return { hit: false, dmg: 0 };
-    }
-
-    const crit = Math.random() < 0.12;
-    const dmg = Math.max(1, Math.round(attacker.atk * (0.85 + Math.random() * 0.3) * (crit ? 1.55 : 1)));
-
-    await sleep(170);
+    atkEl.classList.remove('is-attacking', 'is-casting');
+    void atkEl.offsetWidth;
+    atkEl.classList.add(hasDamage ? 'is-attacking' : 'is-casting');
+    await sleep(190);
     if (!alive(token)) return null;
 
-    defEl.classList.remove('is-hit');
-    void defEl.offsetWidth;
-    defEl.classList.add('is-hit');
-    spawnFloat(defSide, crit ? `КРИТ ${dmg}!` : `-${dmg}`, crit ? 'crit' : '');
+    if (hasDamage) {
+      const dodgeChance = isUlt
+        ? 0
+        : Math.max(0, Math.min(DODGE_CAP, (foe.pet.spd - me.pet.spd) * DODGE_PER_SPD));
+      dodged = Math.random() < dodgeChance;
 
-    if (crit) {
-      arena.classList.remove('is-shaking');
-      void arena.offsetWidth;
-      arena.classList.add('is-shaking');
-      hapticImpact('heavy');
-      setLog(`🔥 КРИТ! ${attacker.emoji} ${attacker.name} наносит ${dmg} урона!`);
-    } else {
-      setLog(`${attacker.emoji} ${attacker.name} бьёт на ${dmg}`);
+      if (dodged) {
+        spawnFloat(foeSide, 'мимо', 'miss');
+        setLog(`💨 ${foe.pet.emoji} ${foe.pet.name} уклоняется от «${action.name}»!`);
+      } else {
+        crit = Math.random() < CRIT_CHANCE;
+        const effAtk = Math.round(me.pet.atk * (me.buffActive ? me.buffMult : 1));
+        const rawDmg = Math.max(1, Math.round(
+          effAtk * action.power * (0.92 + Math.random() * 0.16) * (crit ? CRIT_MULT : 1)
+        ));
+
+        let absorbed = 0;
+        if (foe.shield > 0) {
+          absorbed = Math.min(foe.shield, rawDmg);
+          foe.shield -= absorbed;
+        }
+        const hpDmg = Math.min(foe.hp, rawDmg - absorbed);
+        foe.hp = Math.max(0, foe.hp - hpDmg);
+        dealt = hpDmg;
+
+        spawnFloat(foeSide, crit ? `КРИТ ${rawDmg}!` : `-${rawDmg}`, crit ? 'crit' : '');
+        defEl.classList.remove('is-hit');
+        void defEl.offsetWidth;
+        defEl.classList.add('is-hit');
+
+        if (crit) {
+          const arena = $('arena');
+          arena.classList.remove('is-shaking');
+          void arena.offsetWidth;
+          arena.classList.add('is-shaking');
+          hapticImpact('heavy');
+        } else {
+          hapticImpact('light');
+        }
+
+        const shieldNote = absorbed > 0 ? ` (щит поглотил ${absorbed})` : '';
+        setLog(`${crit ? '🔥 КРИТ! ' : ''}${action.icon} ${me.pet.name}: ${rawDmg} урона${shieldNote}`);
+        updateHud();
+      }
     }
 
-    await sleep(crit ? 720 : 610);
+    await sleep(dodged ? 320 : (hasDamage ? (crit ? 560 : 470) : 330));
     if (!alive(token)) return null;
-    atkEl.classList.remove('is-attacking');
+
+    // собственные эффекты умения
+    const effects = [];
+
+    if (action.lifesteal > 0 && dealt > 0) {
+      const heal = Math.max(1, Math.round(dealt * action.lifesteal));
+      const before = me.hp;
+      me.hp = Math.min(me.maxHp, me.hp + heal);
+      const healed = me.hp - before;
+      if (healed > 0) {
+        effects.push(`+${healed} HP`);
+        spawnFloat(side, `+${healed}`, 'heal');
+      }
+    }
+    if (action.healPercent > 0) {
+      const heal = Math.max(1, Math.round(me.maxHp * action.healPercent));
+      const before = me.hp;
+      me.hp = Math.min(me.maxHp, me.hp + heal);
+      const healed = me.hp - before;
+      if (healed > 0) {
+        effects.push(`+${healed} HP`);
+        spawnFloat(side, `+${healed}`, 'heal');
+      }
+    }
+    if (action.shieldPercent > 0) {
+      const gain = Math.max(1, Math.round(me.maxHp * action.shieldPercent));
+      const before = me.shield;
+      me.shield = Math.min(me.maxHp, me.shield + gain);
+      const added = me.shield - before;
+      if (added > 0) {
+        effects.push(`щит +${added}`);
+        spawnFloat(side, `🛡 +${added}`, 'shield');
+      }
+    }
+    if (action.buffMult > 1) {
+      me.buffMult = action.buffMult;
+      me.buffTurns = action.buffTurns || 2;
+      effects.push(`+${Math.round((action.buffMult - 1) * 100)}% к атаке на ${me.buffTurns} хода`);
+      spawnFloat(side, '💪 UP', 'buff');
+    }
+
+    if (effects.length) {
+      setLog(
+        `${dodged ? '💨 Уклонение! ' : ''}${action.icon} ${me.pet.name} — «${action.name}»: ` +
+        effects.join(', ') +
+        (dealt > 0 ? ` (урон ${dealt})` : '')
+      );
+    }
+    updateHud();
+    await sleep(effects.length ? 520 : 150);
+    if (!alive(token)) return null;
+
+    atkEl.classList.remove('is-attacking', 'is-casting');
     defEl.classList.remove('is-hit');
-    return { hit: true, dmg, crit };
+
+    // конец хода: бафф тикает, если был активен с начала хода и не перекастован
+    if (me.buffActive && !(action.buffMult > 1)) {
+      me.buffTurns = Math.max(0, me.buffTurns - 1);
+      if (me.buffTurns === 0) me.buffMult = 1;
+    }
+    me.buffActive = false;
+    updateHud();
+    return { dealt, dodged };
+  }
+
+  // ----------------------------------------------------------
+  // Конец боя
+  // ----------------------------------------------------------
+  async function endBattle(token, playerWon) {
+    const b = state.battle;
+    if (!b || b.token !== token || b.finished) return;
+    b.finished = true;
+    b.phase = 'finished';
+    const defeated = playerWon ? b.e : b.p;
+    $(playerWon ? 'fighter-enemy' : 'fighter-player').classList.add('is-defeated');
+    setLog(`💀 ${defeated.pet.name} повержен!`);
+    updateHud();
+    renderActions();
+    await sleep(950);
+    if (!state.battle || state.battle.token !== token) return;
+    finishBattle(token, playerWon);
   }
 
   function finishBattle(token, playerWon) {
     const b = state.battle;
     if (!b || b.token !== token) return;
-    b.finished = true;
 
-    const { player, enemy } = b;
+    const player = b.p.pet;
+    const enemy = b.e.pet;
     const stats = store.stats;
     stats.battles = (stats.battles || 0) + 1;
     if (playerWon) {
@@ -424,7 +863,7 @@
     state.lastResult = {
       player, enemy, playerWon, winner, loser,
       streak: stats.streak, wins: stats.wins, losses: stats.losses,
-      bestStreak: stats.bestStreak,
+      bestStreak: stats.bestStreak, rounds: b.round,
     };
 
     $('battle-back').disabled = false;
@@ -459,6 +898,7 @@
     state.battleToken++;
     state.battle = null;
     closeShareModal();
+    closeSkillsModal();
     showScreen('roster');
     renderStats();
     updateCta();
@@ -785,8 +1225,25 @@
     $('btn-download').addEventListener('click', () => {
       toast('Карточка сохраняется…');
     });
+
+    $('btn-skills-battle').addEventListener('click', () => {
+      const b = state.battle;
+      if (b) openSkillsModal(b.p.pet);
+      else {
+        const pet = getPet(store.selectedId);
+        if (pet) openSkillsModal(pet);
+      }
+    });
+    $('skills-close').addEventListener('click', closeSkillsModal);
+    $('modal-skills').addEventListener('click', (e) => {
+      if (e.target === $('modal-skills')) closeSkillsModal();
+    });
+
     document.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape') closeShareModal();
+      if (e.key === 'Escape') {
+        closeShareModal();
+        closeSkillsModal();
+      }
     });
   }
 
