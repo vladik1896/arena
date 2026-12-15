@@ -5,7 +5,7 @@
   'use strict';
 
   const CFG = {
-    botUrl: 'https://t.me/OCCLocus_bot',
+    botUrl: 'https://t.me/ArenaPo4initBot',
     channelUrl: 'https://t.me/vlad_po4init',
     instagramUrl: 'https://www.instagram.com/vlad_po4init/',
     storageKey: 'arena_pets_v1',

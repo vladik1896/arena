@@ -6,7 +6,7 @@
 
 - **Живая версия:** https://vladik1896.github.io/arena/
 - **Репозиторий:** https://github.com/vladik1896/arena
-- **Бот:** @OCCLocus_bot — кнопка меню «Арена» настроена через Bot API.
+- **Игровой бот:** @ArenaPo4initBot (новостной бот @OCCLocus_bot — личный, к игре не относится).
 
 ## Локальный запуск
 
@@ -78,11 +78,12 @@ Source `Deploy from a branch`, Branch `main`, папка `/ (root)` → Save.
 
 ## Подключение к Telegram-боту
 
-1. В @BotFather: `/newapp` → выбрать бота `@OCCLocus_bot` → название «Арена питомцев» →
-   описание → при желании аватарку 640×360 → URL `https://<твой-ник>.github.io/arena/` →
-   short name `arena`. После этого игра доступна как `t.me/OCCLocus_bot/arena`.
-2. Кнопка меню в боте: либо через @BotFather (`/setmenubutton`), либо через Bot API
-   `setChatMenuButton` с `web_app.url` — можно сделать скриптом.
+1. В @BotFather: `/newapp` → выбрать бота `@ArenaPo4initBot` → название «Арена питомцев» →
+   описание → фото `assets/newapp-cover.jpg` (640×360) → URL `https://vladik1896.github.io/arena/` →
+   short name `arena`. После этого игра доступна как `t.me/ArenaPo4initBot/arena`.
+2. Кнопка меню «Арена» ставится через Bot API `setChatMenuButton` с `web_app.url`
+   (работает после регистрации Mini App в BotFather). Токен игрового бота хранится
+   локально в `InstaBlog/.gamebot.env` и в публичный репозиторий не коммитится.
 
 ## Структура
 
