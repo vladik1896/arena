@@ -6,7 +6,7 @@
 
 - **Живая версия:** https://vladik1896.github.io/arena/
 - **Репозиторий:** https://github.com/vladik1896/arena
-- **Игровой бот:** @ArenaPo4initBot (новостной бот @OCCLocus_bot — личный, к игре не относится).
+- **Игровой бот:** @ArenaPo4initBot, Mini App: `t.me/ArenaPo4initBot/arena` (новостной бот @OCCLocus_bot — личный, к игре не относится).
 
 ## Локальный запуск
 
