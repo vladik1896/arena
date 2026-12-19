@@ -10,6 +10,9 @@
     channelUrl: 'https://t.me/vlad_po4init',
     instagramUrl: 'https://www.instagram.com/vlad_po4init/',
     storageKey: 'arena_pets_v1',
+    playerKey: 'arena_player_id_v1',
+    nickKey: 'arena_nick_v1',
+    raidDemoKey: 'arena_raid_demo_v1',
   };
 
   // Константы боевой системы
@@ -88,6 +91,8 @@
     battle: null,
     battleToken: 0,
     lastResult: null,
+    lastBattleMode: 'normal',
+    raid: null,
   };
   let lastShareText = '';
   let toastTimer = null;
@@ -196,11 +201,80 @@
   }
 
   // ----------------------------------------------------------
+  // Игрок, ник и мелкие утилиты рейда
+  // ----------------------------------------------------------
+  let cachedPlayerId = null;
+
+  function getPlayerId() {
+    if (cachedPlayerId) return cachedPlayerId;
+    let id = '';
+    try { id = localStorage.getItem(CFG.playerKey) || ''; } catch (e) {}
+    if (!/^[A-Za-z0-9_-]{8,64}$/.test(id)) {
+      id = 'p' + Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
+      try { localStorage.setItem(CFG.playerKey, id); } catch (e) {}
+    }
+    cachedPlayerId = id;
+    return id;
+  }
+
+  function tgUser() {
+    try { return (tg && tg.initDataUnsafe && tg.initDataUnsafe.user) || null; } catch (e) { return null; }
+  }
+
+  function getNick() {
+    let saved = '';
+    try { saved = localStorage.getItem(CFG.nickKey) || ''; } catch (e) {}
+    if (saved) return saved;
+    const u = tgUser();
+    if (u) {
+      if (u.username) return '@' + String(u.username).slice(0, 19);
+      const full = [u.first_name, u.last_name].filter(Boolean).join(' ').trim();
+      if (full) return Array.from(full).slice(0, 20).join('');
+    }
+    return 'Боец-' + getPlayerId().slice(-4).toUpperCase();
+  }
+
+  function setNick(nick) {
+    const clean = Array.from(String(nick || '').replace(/\s+/g, ' ').trim()).slice(0, 20).join('').trim();
+    if (!clean) return false;
+    try { localStorage.setItem(CFG.nickKey, clean); } catch (e) {}
+    return true;
+  }
+
+  const formatNum = (n) => Number(n || 0).toLocaleString('ru-RU');
+
+  function plural(n, one, few, many) {
+    const abs = Math.abs(Number(n) || 0) % 100;
+    const n1 = abs % 10;
+    if (abs >= 11 && abs <= 19) return many;
+    if (n1 === 1) return one;
+    if (n1 >= 2 && n1 <= 4) return few;
+    return many;
+  }
+
+  function makeBattleId() {
+    return 'b' + Date.now().toString(36) + Math.random().toString(36).slice(2, 10) + Math.random().toString(36).slice(2, 6);
+  }
+
+  function formatLeft(ms) {
+    const totalMin = Math.max(0, Math.floor(ms / 60000));
+    const d = Math.floor(totalMin / 1440);
+    const h = Math.floor((totalMin % 1440) / 60);
+    const m = totalMin % 60;
+    if (d > 0) return `${d} д ${h} ч`;
+    if (h > 0) return `${h} ч ${m} мин`;
+    return `${Math.max(1, m)} мин`;
+  }
+
+  // ----------------------------------------------------------
   // Загрузка данных
   // ----------------------------------------------------------
   async function loadData() {
     try {
-      const res = await fetch('data/pets.json', { cache: 'no-store' });
+      const [res, raidRes] = await Promise.all([
+        fetch('data/pets.json', { cache: 'no-store' }),
+        fetch('data/raid.json', { cache: 'no-store' }).catch(() => null),
+      ]);
       if (!res.ok) throw new Error('HTTP ' + res.status);
       const data = await res.json();
       const pets = Array.isArray(data && data.pets) ? data.pets.map(normalizePet).filter(Boolean) : [];
@@ -208,6 +282,10 @@
 
       state.pets = pets;
       state.season = (data.season && data.season.label) ? String(data.season.label) : 'Сезон 1';
+
+      if (raidRes && raidRes.ok) {
+        try { initRaid(await raidRes.json()); } catch (e) { state.raid = null; }
+      }
 
       if (!getPet(store.selectedId)) store.selectedId = null;
       saveStore();
@@ -217,10 +295,378 @@
       renderRoster();
       renderStats();
       updateCta();
+      renderRaidCard();
+      refreshRaid();
     } catch (err) {
       $('roster').innerHTML = '<div class="roster-error">Не удалось загрузить бойцов.<br>Открой игру по HTTPS-ссылке или запусти локальный сервер.</div>';
       $('season-label').textContent = 'ошибка загрузки';
     }
+  }
+
+  // ----------------------------------------------------------
+  // Рейд «Народный босс недели»
+  // ----------------------------------------------------------
+  function initRaid(data) {
+    const cfg = data && data.raid;
+    if (!cfg || !cfg.id || !cfg.boss) return;
+    const boss = normalizePet(cfg.boss);
+    if (!boss) return;
+    const apiUrl = String(data.apiUrl || '').trim().replace(/\/+$/, '');
+    const endsAt = Date.parse(cfg.endsAt || '');
+    state.raid = {
+      id: String(cfg.id),
+      title: String(cfg.title || 'Народный босс недели'),
+      apiUrl,
+      local: !apiUrl,
+      targetHp: clampInt(cfg.targetHp, 1, 1000000000, 50000),
+      endsAt: Number.isFinite(endsAt) ? endsAt : 0,
+      boss,
+      server: null,
+      loading: true,
+      error: null,
+      fetching: false,
+      endedRefreshed: false,
+    };
+  }
+
+  // Локальный демо-режим (когда apiUrl в raid.json пустой): прогресс в localStorage.
+  function demoLoad(raidId) {
+    try {
+      const all = JSON.parse(localStorage.getItem(CFG.raidDemoKey) || '{}');
+      const d = all[raidId];
+      if (d && typeof d === 'object' && d.players && typeof d.players === 'object') return d;
+    } catch (e) {}
+    return { players: {}, seen: {} };
+  }
+
+  function demoState(r) {
+    const d = demoLoad(r.id);
+    const me = getPlayerId();
+    const list = Object.keys(d.players).map((id) => Object.assign({ playerId: id }, d.players[id]));
+    const damage = list.reduce((sum, p) => sum + (Number(p.damage) || 0), 0);
+    const hits = list.reduce((sum, p) => sum + (Number(p.hits) || 0), 0);
+    list.sort((a, b) => (b.damage || 0) - (a.damage || 0));
+    const now = Date.now();
+    const ended = r.endsAt > 0 && now >= r.endsAt;
+    const defeated = damage >= r.targetHp;
+    const idx = list.findIndex((p) => p.playerId === me);
+    const my = idx >= 0 ? list[idx] : null;
+    return {
+      ok: true,
+      local: true,
+      raidId: r.id,
+      targetHp: r.targetHp,
+      damage,
+      hits,
+      players: list.length,
+      hpLeft: Math.max(0, r.targetHp - damage),
+      defeated,
+      ended,
+      active: !defeated && !ended,
+      endsAt: r.endsAt || null,
+      top: list.slice(0, 10).map((p) => ({ nick: p.nick, damage: p.damage, hits: p.hits, pet: p.pet, petName: p.petName })),
+      you: my ? { nick: my.nick, damage: my.damage, hits: my.hits, rank: idx + 1 } : null,
+    };
+  }
+
+  function demoHit(r, payload) {
+    let s = demoState(r);
+    if (!s.active) return { ok: true, accepted: false, reason: s.defeated ? 'defeated' : 'ended', state: s };
+    try {
+      const all = JSON.parse(localStorage.getItem(CFG.raidDemoKey) || '{}');
+      const d = (all[r.id] && all[r.id].players && typeof all[r.id].players === 'object') ? all[r.id] : { players: {}, seen: {} };
+      if (!d.players) d.players = {};
+      if (!d.seen) d.seen = {};
+      if (d.seen[payload.battleId]) return { ok: true, accepted: false, reason: 'duplicate', state: s };
+      d.seen[payload.battleId] = 1;
+      const p = d.players[payload.playerId] || { damage: 0, hits: 0 };
+      p.damage = (Number(p.damage) || 0) + payload.damage;
+      p.hits = (Number(p.hits) || 0) + 1;
+      p.nick = payload.nick;
+      p.pet = payload.pet;
+      p.petName = payload.petName;
+      d.players[payload.playerId] = p;
+      all[r.id] = d;
+      localStorage.setItem(CFG.raidDemoKey, JSON.stringify(all));
+    } catch (e) {}
+    s = demoState(r);
+    return { ok: true, accepted: true, added: payload.damage, state: s };
+  }
+
+  async function refreshRaid() {
+    const r = state.raid;
+    if (!r || r.fetching) return;
+    if (r.local) {
+      r.server = demoState(r);
+      r.loading = false;
+      r.error = null;
+      renderRaidCard();
+      return;
+    }
+    r.fetching = true;
+    try {
+      const url = `${r.apiUrl}/api/raid/${encodeURIComponent(r.id)}?player=${encodeURIComponent(getPlayerId())}`;
+      const res = await fetch(url, { cache: 'no-store' });
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      const data = await res.json();
+      if (!data || data.ok === false) throw new Error('bad state');
+      r.server = data;
+      r.error = null;
+    } catch (e) {
+      r.error = 'Нет связи с сервером рейда';
+    }
+    r.fetching = false;
+    r.loading = false;
+    renderRaidCard();
+  }
+
+  function raidTimerText(r) {
+    if (!r.endsAt) return '';
+    const left = r.endsAt - Date.now();
+    if (left <= 0 || (r.server && r.server.ended)) return 'рейд завершён';
+    return 'до конца: ' + formatLeft(left);
+  }
+
+  function renderRaidCard() {
+    const r = state.raid;
+    const card = $('raid-card');
+    if (!card) return;
+    if (!r) { card.classList.add('hidden'); return; }
+    card.classList.remove('hidden');
+
+    const s = r.server;
+    const boss = r.boss;
+
+    $('raid-title').textContent = '⚔️ ' + r.title;
+    $('raid-emoji').textContent = boss.emoji;
+    $('raid-name').textContent = boss.name;
+    $('raid-tagline').textContent = boss.tagline || '';
+    $('raid-timer').textContent = raidTimerText(r);
+
+    const hpText = $('raid-hp-text');
+    const hpFill = $('raid-hp-fill');
+    const statsEl = $('raid-stats');
+    const leadersEl = $('raid-leaders');
+    const youEl = $('raid-you');
+    const btn = $('btn-raid');
+    const note = $('raid-note');
+
+    if (s) {
+      const target = Number(s.targetHp) || r.targetHp;
+      const hpLeft = Math.max(0, Number(s.hpLeft) || 0);
+      const pct = target > 0 ? Math.max(0, Math.min(100, (hpLeft / target) * 100)) : 0;
+      hpFill.style.width = pct + '%';
+      hpText.textContent = `${formatNum(hpLeft)} / ${formatNum(target)} HP`;
+      statsEl.innerHTML =
+        `<span>${formatNum(s.players)} ${plural(s.players, 'боец', 'бойца', 'бойцов')}</span>` +
+        `<span>${formatNum(s.hits)} ${plural(s.hits, 'удар', 'удара', 'ударов')}</span>` +
+        `<span>${formatNum(s.damage)} урона</span>`;
+
+      const medals = ['🥇', '🥈', '🥉'];
+      const top = Array.isArray(s.top) ? s.top.slice(0, 3) : [];
+      if (top.length) {
+        leadersEl.innerHTML = top.map((p, i) => `
+          <div class="raid-leader">
+            <span class="raid-rank">${medals[i] || (i + 1)}</span>
+            <span class="raid-leader-name">${escapeHtml(p.pet || '⚔️')} ${escapeHtml(p.nick || 'Аноним')}</span>
+            <span class="raid-leader-dmg">${formatNum(p.damage)}</span>
+          </div>`).join('');
+      } else {
+        leadersEl.innerHTML = '<div class="raid-empty">Пока никто не бил — стань первым!</div>';
+      }
+
+      const nick = getNick();
+      const you = s.you;
+      youEl.innerHTML =
+        `Ты: <b>${escapeHtml(nick)}</b> ` +
+        `<button class="raid-nick-edit" id="raid-nick-edit" type="button" aria-label="Изменить имя">✎</button>` +
+        (you && you.damage > 0
+          ? ` · <span class="raid-you-stats">${formatNum(you.damage)} урона · #${you.rank}</span>`
+          : ' · <span class="raid-you-stats">урона пока 0</span>');
+    } else {
+      hpFill.style.width = '100%';
+      hpText.textContent = r.loading ? 'Загрузка…' : 'Нет данных';
+      statsEl.textContent = r.loading ? 'Считаем урон…' : 'Сервер рейда пока не отвечает';
+      leadersEl.innerHTML = '';
+      youEl.innerHTML = '';
+    }
+
+    let stateKind = 'loading';
+    if (s) {
+      if (s.defeated) stateKind = 'defeated';
+      else if (s.ended) stateKind = 'ended';
+      else if (r.error) stateKind = 'error';
+      else if (s.active) stateKind = 'active';
+      else stateKind = 'ended';
+    } else if (r.error) {
+      stateKind = 'error';
+    } else if (!r.loading) {
+      stateKind = 'error';
+    }
+
+    btn.classList.remove('is-defeated');
+    if (stateKind === 'active') {
+      btn.disabled = false;
+      btn.textContent = 'В БОЙ С БОССОМ ' + boss.emoji;
+      note.textContent = 'Каждая победа над боссом снимает HP с общего здоровья. Добейте его всем каналом!';
+    } else if (stateKind === 'defeated') {
+      btn.disabled = true;
+      btn.textContent = 'БОСС ПОВЕРЖЕН 🏆';
+      btn.classList.add('is-defeated');
+      note.textContent = 'Босс повержен! Спасибо всем бойцам — новый босс появится в следующем рейде.';
+    } else if (stateKind === 'ended') {
+      btn.disabled = true;
+      btn.textContent = 'РЕЙД ЗАВЕРШЁН';
+      note.textContent = 'Время вышло — босс выжил. В следующий раз добьём!';
+    } else if (stateKind === 'error') {
+      btn.disabled = false;
+      btn.textContent = 'ПОВТОРИТЬ';
+      note.textContent = (r.error || 'Нет связи с сервером рейда') + '. Проверь интернет и попробуй ещё раз.';
+    } else {
+      btn.disabled = true;
+      btn.textContent = 'ЗАГРУЗКА…';
+      note.textContent = 'Подключаемся к рейду…';
+    }
+    if (r.local) {
+      note.textContent += ' Локальный режим: прогресс виден только на этом устройстве.';
+    }
+  }
+
+  let raidTick = 0;
+  function startRaidClock() {
+    setInterval(() => {
+      const r = state.raid;
+      if (!r) return;
+      const timer = $('raid-timer');
+      if (timer) timer.textContent = raidTimerText(r);
+      if (r.endsAt > 0 && Date.now() >= r.endsAt && !r.endedRefreshed) {
+        r.endedRefreshed = true;
+        refreshRaid();
+      }
+      raidTick += 1;
+      const rosterActive = $('screen-roster').classList.contains('is-active');
+      if (raidTick % 20 === 0 && rosterActive && document.visibilityState === 'visible' && !r.fetching) {
+        refreshRaid();
+      }
+    }, 1000);
+  }
+
+  function canStartRaid() {
+    const r = state.raid;
+    return !!(r && r.boss && r.server && r.server.active && !r.error);
+  }
+
+  function startRaidBattle() {
+    const r = state.raid;
+    if (!r) return;
+    if (r.error) { refreshRaid(); return; }
+    if (!getPet(store.selectedId)) {
+      toast('Сначала выбери бойца');
+      const head = document.querySelector('.roster-head');
+      if (head && head.scrollIntoView) head.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      return;
+    }
+    if (!canStartRaid()) {
+      toast(r.server && r.server.defeated ? 'Босс уже повержен — ждём нового рейда' : 'Рейд сейчас недоступен');
+      return;
+    }
+    startBattle('raid');
+  }
+
+  function renderResultRaid() {
+    const res = state.lastResult;
+    const info = res && res.raid;
+    if (!info) return;
+    const r = state.raid;
+    const srv = r && r.server;
+    const target = srv ? Number(srv.targetHp) : (r ? r.targetHp : 0);
+    const hpLeft = srv ? Math.max(0, Number(srv.hpLeft) || 0) : null;
+    const defeated = !!(srv && srv.defeated);
+
+    const dmgEl = $('result-raid-dmg');
+    if (dmgEl) {
+      dmgEl.innerHTML = `${escapeHtml(info.bossEmoji || '👾')} Ты снял <b>${formatNum(info.damage)} HP</b> с босса «${escapeHtml(info.bossName)}»`;
+    }
+    const fill = $('result-raid-fill');
+    const text = $('result-raid-text');
+    if (fill && text && srv) {
+      const pct = target > 0 ? Math.max(0, Math.min(100, (hpLeft / target) * 100)) : 0;
+      fill.style.width = pct + '%';
+      text.textContent = `${formatNum(hpLeft)} / ${formatNum(target)} HP`;
+    }
+
+    const meta = $('result-raid-meta');
+    if (!meta) return;
+    if (info.status === 'sending') {
+      meta.innerHTML = '<span class="raid-sending">Отправляем урон боссу…</span>';
+    } else if (info.status === 'error') {
+      meta.innerHTML = `Урон не дошёл: ${escapeHtml(info.error || 'нет связи')}. ` +
+        '<button class="raid-retry-btn" id="btn-raid-retry" type="button">Повторить</button>';
+    } else {
+      const you = srv && srv.you;
+      const parts = [];
+      if (defeated) parts.push('🏆 БОСС ПОВЕРЖЕН!');
+      if (you && you.rank) parts.push(`#${you.rank} в рейтинге`);
+      if (srv && srv.players) parts.push(`${formatNum(srv.players)} ${plural(srv.players, 'боец', 'бойца', 'бойцов')}`);
+      if (!defeated && hpLeft !== null) parts.push(`осталось ${formatNum(hpLeft)} HP`);
+      meta.textContent = parts.join(' · ') || 'Урон записан';
+    }
+  }
+
+  async function submitRaidDamage(info) {
+    const r = state.raid;
+    if (!r || !info) return;
+    if (info.status === 'sending' || info.status === 'done') return;
+
+    info.status = 'sending';
+    renderResultRaid();
+
+    const res = state.lastResult || {};
+    const player = res.player || {};
+    const payload = {
+      playerId: getPlayerId(),
+      nick: getNick(),
+      pet: player.emoji || '⚔️',
+      petName: player.name || '',
+      damage: info.damage,
+      battleId: info.battleId,
+    };
+
+    try {
+      let data;
+      if (r.local) {
+        data = demoHit(r, payload);
+      } else if (!r.apiUrl) {
+        throw new Error('API не настроен');
+      } else {
+        const url = `${r.apiUrl}/api/raid/${encodeURIComponent(r.id)}/hit?player=${encodeURIComponent(payload.playerId)}`;
+        const response = await fetch(url, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify(payload),
+        });
+        data = await response.json().catch(() => null);
+        if (!response.ok || !data || data.ok === false) {
+          throw new Error((data && data.error) || ('HTTP ' + response.status));
+        }
+      }
+      if (data && data.state) r.server = data.state;
+      info.status = 'done';
+      info.error = null;
+      renderRaidCard();
+    } catch (e) {
+      info.status = 'error';
+      info.error = 'нет связи с сервером';
+      renderRaidCard();
+    }
+    renderResultRaid();
+  }
+
+  function retryRaidDamage() {
+    const info = state.lastResult && state.lastResult.raid;
+    if (!info) return;
+    info.status = 'retry';
+    submitRaidDamage(info);
   }
 
   // ----------------------------------------------------------
@@ -510,10 +956,18 @@
   // ----------------------------------------------------------
   // Запуск боя
   // ----------------------------------------------------------
-  function startBattle() {
+  function startBattle(mode) {
+    const isRaid = mode === 'raid';
     const playerPet = getPet(store.selectedId);
     if (!playerPet) { toast('Сначала выбери бойца'); return; }
-    const enemyPet = pickOpponent(playerPet.id) || playerPet;
+    let enemyPet;
+    if (isRaid) {
+      if (!canStartRaid()) { toast('Рейд сейчас недоступен'); return; }
+      enemyPet = state.raid.boss;
+    } else {
+      enemyPet = pickOpponent(playerPet.id) || playerPet;
+    }
+    state.lastBattleMode = isRaid ? 'raid' : 'normal';
 
     const token = ++state.battleToken;
     state.battle = {
@@ -521,6 +975,8 @@
       round: 0,
       phase: 'intro',
       finished: false,
+      isRaid,
+      raidDamage: 0,
       p: makeFighter(playerPet, 'player'),
       e: makeFighter(enemyPet, 'enemy'),
     };
@@ -528,8 +984,14 @@
 
     $('battle-result').classList.add('hidden');
     $('result-card').className = 'result-card';
+    $('result-raid').classList.add('hidden');
     $('float-layer').innerHTML = '';
-    $('battle-log').textContent = 'Бойцы выходят на арену…';
+    $('battle-log').textContent = isRaid ? 'Босс недели выходит на арену…' : 'Бойцы выходят на арену…';
+    const chip = $('battle-chip');
+    if (chip) {
+      chip.textContent = isRaid ? 'РЕЙД' : 'АРЕНА';
+      chip.classList.toggle('is-raid', isRaid);
+    }
 
     const arena = $('arena');
     arena.classList.remove('is-intro', 'is-shaking');
@@ -559,7 +1021,7 @@
     arena.classList.remove('is-intro');
     void arena.offsetWidth;
     arena.classList.add('is-intro');
-    setLog(`${b.p.pet.emoji} ${b.p.pet.name} против ${b.e.pet.emoji} ${b.e.pet.name}`);
+    setLog(`${b.isRaid ? '👾 РЕЙД: ' : ''}${b.p.pet.emoji} ${b.p.pet.name} против ${b.e.pet.emoji} ${b.e.pet.name}`);
     hapticImpact('light');
     await sleep(950);
     if (!alive(token)) return;
@@ -732,6 +1194,7 @@
         const hpDmg = Math.min(foe.hp, rawDmg - absorbed);
         foe.hp = Math.max(0, foe.hp - hpDmg);
         dealt = hpDmg;
+        if (isPlayer && b.isRaid) b.raidDamage = (b.raidDamage || 0) + rawDmg;
 
         spawnFloat(foeSide, crit ? `КРИТ ${rawDmg}!` : `-${rawDmg}`, crit ? 'crit' : '');
         defEl.classList.remove('is-hit');
@@ -873,8 +1336,11 @@
     $('result-emoji').textContent = winner.emoji;
 
     if (playerWon) {
+      const enemyLabel = b.isRaid
+        ? `босса ${escapeHtml(enemy.emoji + ' ' + enemy.name)}`
+        : escapeHtml(enemy.emoji + ' ' + enemy.name);
       $('result-text').innerHTML =
-        `<b>${escapeHtml(player.emoji + ' ' + player.name)}</b> разносит ${escapeHtml(enemy.emoji + ' ' + enemy.name)}!`;
+        `<b>${escapeHtml(player.emoji + ' ' + player.name)}</b> разносит ${enemyLabel}!`;
     } else {
       $('result-text').innerHTML =
         `<b>${escapeHtml(winner.emoji + ' ' + winner.name)}</b> одолел твоего бойца. Реванш?`;
@@ -890,6 +1356,28 @@
     }
     $('result-stats').innerHTML = statsHtml;
 
+    if (b.isRaid) {
+      const raidEl = $('result-raid');
+      if (playerWon) {
+        const info = {
+          bossName: enemy.name,
+          bossEmoji: enemy.emoji,
+          damage: Math.max(1, Math.round(b.raidDamage || 0)),
+          battleId: makeBattleId(),
+          status: 'pending',
+          error: null,
+        };
+        state.lastResult.raid = info;
+        raidEl.classList.remove('hidden');
+        renderResultRaid();
+        submitRaidDamage(info);
+      } else {
+        raidEl.classList.add('hidden');
+      }
+    } else {
+      $('result-raid').classList.add('hidden');
+    }
+
     $('battle-result').classList.remove('hidden');
     hapticNotify(playerWon ? 'success' : 'error');
   }
@@ -899,15 +1387,27 @@
     state.battle = null;
     closeShareModal();
     closeSkillsModal();
+    closeNickModal();
     showScreen('roster');
     renderStats();
     updateCta();
+    renderRaidCard();
+    refreshRaid();
   }
 
   // ----------------------------------------------------------
   // Шаринг результата
   // ----------------------------------------------------------
   function buildShareText(res) {
+    if (res.raid) {
+      const srv = state.raid && state.raid.server;
+      const boss = res.raid.bossName;
+      if (srv && srv.defeated) {
+        return `👾 Я снял ${res.raid.damage} урона с босса «${boss}» в «Арене питомцев» — и мы его добили! Босс недели повержен 🏆 Сыграй в Арене:`;
+      }
+      const left = (srv && typeof srv.hpLeft === 'number') ? ` Осталось ${formatNum(srv.hpLeft)} HP —` : '';
+      return `👾 Я снял ${res.raid.damage} урона с босса «${boss}» в «Арене питомцев»!${left} помоги добить босса недели:`;
+    }
     if (res.playerWon) {
       return `⚔️ ${res.player.emoji} ${res.player.name} побеждает ${res.enemy.emoji} ${res.enemy.name} в «Арене питомцев»! Серия побед: ${res.streak} 🔥 Выбери своего бойца:`;
     }
@@ -1055,7 +1555,7 @@
     // шапка
     ctx.fillStyle = '#8d93b8';
     ctx.font = '600 28px Rubik, Arial, sans-serif';
-    ctx.fillText('ВЛАД ПОЧИНИТ  ·  ВАЙБКОДИМ С ПОДПИСЧИКАМИ', W / 2, 124);
+    ctx.fillText(res.raid ? 'ВЛАД ПОЧИНИТ  ·  РЕЙД НАРОДНЫЙ БОСС' : 'ВЛАД ПОЧИНИТ  ·  ВАЙБКОДИМ С ПОДПИСЧИКАМИ', W / 2, 124);
 
     ctx.fillStyle = '#f4f6ff';
     ctx.font = '400 78px "Russo One", "Arial Black", sans-serif';
@@ -1184,12 +1684,26 @@
     ctx.stroke();
 
     ctx.textBaseline = 'alphabetic';
-    ctx.fillStyle = '#f4f6ff';
-    ctx.font = '700 40px Rubik, Arial, sans-serif';
-    ctx.fillText('Кидай идею бойца в комменты', W / 2, 1622);
-    ctx.fillStyle = '#8d93b8';
-    ctx.font = '400 30px Rubik, Arial, sans-serif';
-    ctx.fillText('Самый залайканный попадёт в Арену', W / 2, 1682);
+    if (res.raid) {
+      const raidSrv = state.raid && state.raid.server;
+      const bossUp = String(res.raid.bossName || 'БОСС').toUpperCase();
+      ctx.fillStyle = '#f4f6ff';
+      ctx.font = '700 38px Rubik, Arial, sans-serif';
+      wrapCanvasText(ctx, `Я СНЯЛ ${res.raid.damage} HP С БОССА ${bossUp}`, W / 2, 1612, W - 160, 44, 2);
+      ctx.fillStyle = '#8d93b8';
+      ctx.font = '400 30px Rubik, Arial, sans-serif';
+      let raidLine = 'Народный босс недели в Арене питомцев';
+      if (raidSrv && raidSrv.defeated) raidLine = 'Босс недели повержен — спасибо всем!';
+      else if (raidSrv && typeof raidSrv.hpLeft === 'number') raidLine = `Осталось ${formatNum(raidSrv.hpLeft)} HP — помоги добить`;
+      ctx.fillText(raidLine, W / 2, 1694);
+    } else {
+      ctx.fillStyle = '#f4f6ff';
+      ctx.font = '700 40px Rubik, Arial, sans-serif';
+      ctx.fillText('Кидай идею бойца в комменты', W / 2, 1622);
+      ctx.fillStyle = '#8d93b8';
+      ctx.font = '400 30px Rubik, Arial, sans-serif';
+      ctx.fillText('Самый залайканный попадёт в Арену', W / 2, 1682);
+    }
 
     ctx.fillStyle = '#4de3c1';
     ctx.font = '700 34px Rubik, Arial, sans-serif';
@@ -1201,8 +1715,46 @@
   // ----------------------------------------------------------
   // События
   // ----------------------------------------------------------
+  function openNickModal() {
+    const input = $('nick-input');
+    if (!input) return;
+    input.value = getNick();
+    $('modal-nick').classList.remove('hidden');
+    setTimeout(() => { try { input.focus(); input.select(); } catch (e) {} }, 30);
+  }
+  function closeNickModal() {
+    const el = $('modal-nick');
+    if (el) el.classList.add('hidden');
+  }
+  function saveNickFromModal() {
+    const input = $('nick-input');
+    if (!input) return;
+    if (!setNick(input.value)) { toast('Введи имя — хотя бы одну букву'); return; }
+    closeNickModal();
+    renderRaidCard();
+    refreshRaid();
+    toast('Имя сохранено');
+  }
+
   function bindEvents() {
-    $('btn-fight').addEventListener('click', startBattle);
+    $('btn-fight').addEventListener('click', () => startBattle('normal'));
+    $('btn-raid').addEventListener('click', startRaidBattle);
+
+    $('raid-you').addEventListener('click', (e) => {
+      if (e.target.closest('#raid-nick-edit')) openNickModal();
+    });
+    $('result-raid').addEventListener('click', (e) => {
+      if (e.target.closest('#btn-raid-retry')) retryRaidDamage();
+    });
+
+    $('nick-close').addEventListener('click', closeNickModal);
+    $('nick-save').addEventListener('click', saveNickFromModal);
+    $('nick-input').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') { e.preventDefault(); saveNickFromModal(); }
+    });
+    $('modal-nick').addEventListener('click', (e) => {
+      if (e.target === $('modal-nick')) closeNickModal();
+    });
 
     $('battle-back').addEventListener('click', () => {
       if (state.battle && !state.battle.finished) return;
@@ -1211,7 +1763,7 @@
 
     $('btn-again').addEventListener('click', () => {
       hapticImpact('light');
-      startBattle();
+      startBattle(state.lastBattleMode || 'normal');
     });
 
     $('btn-to-roster').addEventListener('click', backToRoster);
@@ -1243,6 +1795,13 @@
       if (e.key === 'Escape') {
         closeShareModal();
         closeSkillsModal();
+        closeNickModal();
+      }
+    });
+
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible' && $('screen-roster').classList.contains('is-active')) {
+        refreshRaid();
       }
     });
   }
@@ -1252,5 +1811,6 @@
   // ----------------------------------------------------------
   initTelegram();
   bindEvents();
+  startRaidClock();
   loadData();
 })();

@@ -1319,3 +1319,230 @@ body.in-battle #screen-battle { padding-top: 8px; padding-bottom: calc(12px + en
   .action-btn { min-height: 66px; padding: 7px 9px 7px; }
   .fighter-pod { width: 104px; height: 24px; }
 }
+
+/* ============================================================
+   РЕЙД: НАРОДНЫЙ БОСС НЕДЕЛИ
+   ============================================================ */
+
+.raid-card {
+  position: relative;
+  margin-top: 4px;
+  padding: 14px;
+  border-radius: 22px;
+  background:
+    radial-gradient(120% 130% at 100% 0%, rgba(255, 122, 69, 0.24), transparent 55%),
+    radial-gradient(90% 100% at 0% 100%, rgba(255, 77, 109, 0.16), transparent 60%),
+    rgba(19, 21, 43, 0.86);
+  border: 1px solid rgba(255, 138, 92, 0.38);
+  box-shadow: 0 18px 44px -22px rgba(255, 110, 70, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  animation: screenIn 0.34s ease both;
+  overflow: hidden;
+}
+.raid-topline {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.raid-kicker {
+  font-family: var(--font-display);
+  font-size: 10.5px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--gold);
+}
+.raid-timer {
+  font-size: 10px;
+  font-weight: 600;
+  color: #ffc7a3;
+  background: rgba(255, 122, 69, 0.12);
+  border: 1px solid rgba(255, 122, 69, 0.28);
+  padding: 3px 8px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+.raid-main { display: flex; gap: 12px; align-items: center; }
+.raid-portrait {
+  width: 68px;
+  height: 68px;
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  font-family: var(--font-emoji);
+  font-size: 40px;
+  line-height: 1;
+  border-radius: 20px;
+  background: radial-gradient(circle at 50% 35%, rgba(255, 122, 69, 0.35), rgba(255, 77, 109, 0.12));
+  border: 1px solid rgba(255, 160, 110, 0.35);
+  box-shadow: inset 0 0 22px rgba(255, 120, 70, 0.25);
+}
+.raid-info { flex: 1; min-width: 0; }
+.raid-name {
+  font-family: var(--font-display);
+  font-size: 18px;
+  line-height: 1.05;
+  text-transform: uppercase;
+  letter-spacing: 0.01em;
+}
+.raid-tagline { font-size: 11px; color: var(--muted); margin: 2px 0 7px; }
+.raid-hpbar { height: 20px; }
+.hpfill-raid {
+  background: linear-gradient(90deg, #ffb347, #ff7a45 55%, #ff4d6d);
+  box-shadow: 0 0 16px rgba(255, 110, 70, 0.65);
+}
+.raid-hpbar .hptext { font-size: 10.5px; }
+.raid-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  margin-top: 6px;
+  font-size: 10px;
+  color: #cfd3ee;
+}
+.raid-meta span { white-space: nowrap; }
+.raid-leaders-head {
+  margin: 12px 2px 5px;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.raid-leaders { display: flex; flex-direction: column; gap: 4px; }
+.raid-leader {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 9px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.05);
+  font-size: 11.5px;
+}
+.raid-rank { width: 18px; text-align: center; flex-shrink: 0; font-family: var(--font-emoji); }
+.raid-leader-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+}
+.raid-leader-dmg {
+  font-family: var(--font-display);
+  font-size: 11px;
+  color: var(--gold);
+  flex-shrink: 0;
+}
+.raid-empty {
+  padding: 8px 10px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px dashed rgba(255, 255, 255, 0.1);
+  font-size: 11.5px;
+  color: var(--muted);
+  text-align: center;
+}
+.raid-you {
+  margin: 9px 2px 0;
+  font-size: 11px;
+  color: #cfd3ee;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.raid-you b { color: #fff; }
+.raid-you-stats { color: #ffc7a3; font-weight: 600; }
+.raid-nick-edit {
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid var(--line-strong);
+  color: #dfe3ff;
+  border-radius: 8px;
+  width: 24px;
+  height: 22px;
+  font-size: 11px;
+  cursor: pointer;
+  line-height: 1;
+  display: inline-grid;
+  place-items: center;
+}
+.raid-nick-edit:active { transform: scale(0.94); }
+.raid-btn { width: 100%; margin-top: 11px; padding: 13px 16px; font-size: 13.5px; }
+.raid-btn.is-defeated {
+  background: linear-gradient(135deg, #4de3c1, #37b6f0);
+  color: #08121c;
+  opacity: 1;
+  filter: none;
+}
+.raid-note {
+  margin: 8px 2px 0;
+  font-size: 10.5px;
+  line-height: 1.4;
+  color: var(--muted);
+  text-align: center;
+}
+.battle-chip.is-raid {
+  color: #ffb38a;
+  border-color: rgba(255, 122, 69, 0.45);
+  background: rgba(255, 122, 69, 0.14);
+}
+
+/* --- рейд в окне результата --- */
+.result-raid {
+  margin-top: 12px;
+  padding: 10px 12px;
+  border-radius: 16px;
+  background: rgba(255, 122, 69, 0.08);
+  border: 1px solid rgba(255, 122, 69, 0.28);
+  text-align: left;
+}
+.result-raid-dmg { font-size: 12px; color: #ffd9c4; margin-bottom: 7px; text-align: center; }
+.result-raid-dmg b { color: #fff; }
+.result-raid .raid-hpbar { height: 16px; }
+.result-raid-meta {
+  margin-top: 7px;
+  font-size: 10.5px;
+  color: #cfd3ee;
+  text-align: center;
+  line-height: 1.4;
+  min-height: 15px;
+}
+.raid-retry-btn {
+  margin-left: 4px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: rgba(255, 255, 255, 0.08);
+  color: #fff;
+  font-family: var(--font-body);
+  font-size: 10.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.raid-retry-btn:active { transform: scale(0.95); }
+.raid-sending { opacity: 0.8; }
+
+/* --- модалка ника --- */
+.nick-card { text-align: center; }
+.nick-input {
+  width: 100%;
+  margin-top: 10px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  border: 1px solid var(--line-strong);
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--text);
+  font-family: var(--font-body);
+  font-size: 15px;
+  font-weight: 600;
+  outline: none;
+}
+.nick-input:focus {
+  border-color: rgba(255, 209, 102, 0.6);
+  box-shadow: 0 0 0 3px rgba(255, 209, 102, 0.12);
+}
+.nick-card .modal-actions { grid-template-columns: 1fr; }

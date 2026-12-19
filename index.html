@@ -31,6 +31,31 @@
         <p class="hero-desc">Выбери бойца и отправь его в бой. Новые питомцы появляются из твоих комментов.</p>
       </section>
 
+      <!-- ============ РЕЙД: НАРОДНЫЙ БОСС НЕДЕЛИ ============ -->
+      <section class="raid-card hidden" id="raid-card" aria-live="polite">
+        <div class="raid-topline">
+          <span class="raid-kicker" id="raid-title">⚔️ Народный босс недели</span>
+          <span class="raid-timer" id="raid-timer"></span>
+        </div>
+        <div class="raid-main">
+          <div class="raid-portrait" id="raid-emoji" aria-hidden="true">👾</div>
+          <div class="raid-info">
+            <div class="raid-name" id="raid-name">Босс</div>
+            <div class="raid-tagline" id="raid-tagline"></div>
+            <div class="hpbar raid-hpbar">
+              <div class="hpfill hpfill-raid" id="raid-hp-fill"></div>
+              <span class="hptext" id="raid-hp-text">Загрузка…</span>
+            </div>
+            <div class="raid-meta" id="raid-stats">Считаем урон…</div>
+          </div>
+        </div>
+        <div class="raid-leaders-head">Топ урона</div>
+        <div class="raid-leaders" id="raid-leaders"></div>
+        <div class="raid-you" id="raid-you"></div>
+        <button class="btn btn-primary raid-btn" id="btn-raid" type="button">В БОЙ С БОССОМ 👾</button>
+        <p class="raid-note" id="raid-note">Каждая победа над боссом снимает HP с общего здоровья. Добейте его всем каналом!</p>
+      </section>
+
       <section class="stats-panel" aria-label="Твой счёт">
         <div class="stat">
           <span class="stat-ico">🏆</span>
@@ -85,7 +110,7 @@
     <main id="screen-battle" class="screen">
       <div class="battle-top">
         <button id="battle-back" class="btn btn-ghost btn-sm" type="button">← К выбору</button>
-        <span class="battle-chip">АРЕНА</span>
+        <span class="battle-chip" id="battle-chip">АРЕНА</span>
       </div>
 
       <div class="battle-hud">
@@ -153,6 +178,14 @@
           <div class="result-emoji" id="result-emoji">🐱</div>
           <p class="result-text" id="result-text"></p>
           <div class="result-stats" id="result-stats"></div>
+          <div class="result-raid hidden" id="result-raid">
+            <div class="result-raid-dmg" id="result-raid-dmg"></div>
+            <div class="hpbar raid-hpbar">
+              <div class="hpfill hpfill-raid" id="result-raid-fill"></div>
+              <span class="hptext" id="result-raid-text">…</span>
+            </div>
+            <div class="result-raid-meta" id="result-raid-meta"></div>
+          </div>
           <div class="result-actions">
             <button id="btn-again" class="btn btn-primary" type="button">ЕЩЁ БОЙ</button>
             <button id="btn-share" class="btn btn-share" type="button">ПОДЕЛИТЬСЯ</button>
@@ -189,6 +222,19 @@
       </div>
       <div class="skills-list" id="skills-list"></div>
       <p class="skills-foot">🔮 Мана восстанавливается на 5 за ход. 🔥 Ярость растёт на 1 за твой ход — на 3/3 открывается ультимейт.</p>
+    </div>
+  </div>
+
+  <!-- ============ МОДАЛКА НИКА ============ -->
+  <div id="modal-nick" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="nick-title">
+    <div class="modal-card nick-card">
+      <button class="modal-close" id="nick-close" type="button" aria-label="Закрыть">✕</button>
+      <h3 id="nick-title">Имя в рейтинге</h3>
+      <p class="modal-hint">Так тебя увидят в таблице урона и в роликах. До 20 символов.</p>
+      <input id="nick-input" class="nick-input" type="text" maxlength="20" autocomplete="off" spellcheck="false" placeholder="Например, Влад">
+      <div class="modal-actions">
+        <button id="nick-save" class="btn btn-primary" type="button">Сохранить</button>
+      </div>
     </div>
   </div>
 
