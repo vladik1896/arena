@@ -1,0 +1,134 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="Капибара меломан в больших наушниках">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#142441"/>
+      <stop offset="0.55" stop-color="#0c152b"/>
+      <stop offset="1" stop-color="#080d1c"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.5" cy="0.47" r="0.56">
+      <stop offset="0" stop-color="#5ab4ff" stop-opacity="0.62"/>
+      <stop offset="0.55" stop-color="#3b78ff" stop-opacity="0.22"/>
+      <stop offset="1" stop-color="#0c152b" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="fur" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#cf9560"/>
+      <stop offset="0.55" stop-color="#b77b48"/>
+      <stop offset="1" stop-color="#9e6639"/>
+    </linearGradient>
+    <linearGradient id="furDark" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#9c6437"/>
+      <stop offset="1" stop-color="#734524"/>
+    </linearGradient>
+    <linearGradient id="muzzle" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ecc28d"/>
+      <stop offset="1" stop-color="#cf9c69"/>
+    </linearGradient>
+    <linearGradient id="metal" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#7690b4"/>
+      <stop offset="0.25" stop-color="#e3f0ff"/>
+      <stop offset="0.5" stop-color="#95adcb"/>
+      <stop offset="0.75" stop-color="#f0f7ff"/>
+      <stop offset="1" stop-color="#7690b4"/>
+    </linearGradient>
+    <linearGradient id="cup" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#f0f8ff"/>
+      <stop offset="0.45" stop-color="#acc3df"/>
+      <stop offset="1" stop-color="#708fbd"/>
+    </linearGradient>
+    <linearGradient id="cushion" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#86d5ff"/>
+      <stop offset="1" stop-color="#3484d3"/>
+    </linearGradient>
+    <clipPath id="frame">
+      <rect width="512" height="512" rx="112"/>
+    </clipPath>
+  </defs>
+
+  <g clip-path="url(#frame)">
+    <!-- фон и свечение -->
+    <rect width="512" height="512" fill="url(#bg)"/>
+    <circle cx="256" cy="248" r="224" fill="url(#glow)"/>
+    <circle cx="256" cy="256" r="228" fill="none" stroke="#6ec6ff" stroke-opacity="0.13" stroke-width="10"/>
+
+    <!-- музыкальные ноты -->
+    <g fill="#7fd0ff" opacity="0.85">
+      <g transform="translate(420 86) rotate(12)">
+        <ellipse cx="0" cy="28" rx="12" ry="9" transform="rotate(-18 0 28)"/>
+        <rect x="9" y="0" width="5" height="30" rx="2.5"/>
+        <path d="M14 1 C 26 5 30 14 26 24 C 24 16 20 12 14 11 Z"/>
+      </g>
+      <g transform="translate(66 98) rotate(-14)" opacity="0.7">
+        <ellipse cx="0" cy="22" rx="9" ry="7" transform="rotate(-18 0 22)"/>
+        <rect x="7" y="0" width="4" height="23" rx="2"/>
+        <path d="M11 1 C 20 4 23 11 20 19 C 18 13 15 10 11 9 Z"/>
+      </g>
+      <circle cx="92" cy="70" r="4" opacity="0.7"/>
+      <circle cx="442" cy="156" r="5" opacity="0.5"/>
+    </g>
+
+    <!-- тело -->
+    <path d="M88 512 C 92 434 154 394 256 394 C 358 394 420 434 424 512 Z" fill="url(#furDark)"/>
+    <path d="M190 512 C 192 460 218 432 256 432 C 294 432 320 460 322 512 Z" fill="#b47a47" opacity="0.8"/>
+
+    <!-- ушки -->
+    <ellipse cx="134" cy="128" rx="27" ry="31" fill="#8a552e"/>
+    <ellipse cx="134" cy="128" rx="14" ry="17" fill="#5d361c"/>
+    <ellipse cx="378" cy="128" rx="27" ry="31" fill="#8a552e"/>
+    <ellipse cx="378" cy="128" rx="14" ry="17" fill="#5d361c"/>
+
+    <!-- голова -->
+    <path d="M256 112 C 334 112 394 152 400 232 C 406 314 376 392 256 392 C 136 392 106 314 112 232 C 118 152 178 112 256 112 Z" fill="url(#fur)"/>
+
+    <!-- румянец -->
+    <ellipse cx="184" cy="292" rx="23" ry="12" fill="#ff8f7a" opacity="0.32"/>
+    <ellipse cx="328" cy="292" rx="23" ry="12" fill="#ff8f7a" opacity="0.32"/>
+
+    <!-- глаза -->
+    <ellipse cx="198" cy="232" rx="15" ry="17" fill="#2a1912"/>
+    <ellipse cx="314" cy="232" rx="15" ry="17" fill="#2a1912"/>
+    <circle cx="192.5" cy="225.5" r="5" fill="#fff" opacity="0.95"/>
+    <circle cx="308.5" cy="225.5" r="5" fill="#fff" opacity="0.95"/>
+    <circle cx="203" cy="239" r="2.4" fill="#fff" opacity="0.55"/>
+    <circle cx="319" cy="239" r="2.4" fill="#fff" opacity="0.55"/>
+
+    <!-- брови -->
+    <path d="M177 199 Q 198 188 219 198" fill="none" stroke="#875430" stroke-width="7" stroke-linecap="round"/>
+    <path d="M293 198 Q 314 188 335 199" fill="none" stroke="#875430" stroke-width="7" stroke-linecap="round"/>
+
+    <!-- мордочка -->
+    <ellipse cx="256" cy="322" rx="86" ry="62" fill="url(#muzzle)"/>
+
+    <!-- нос -->
+    <path d="M220 293 C 220 279 235 271 256 271 C 277 271 292 279 292 293 C 292 308 277 318 256 318 C 235 318 220 308 220 293 Z" fill="#38231a"/>
+    <ellipse cx="241" cy="292" rx="7" ry="9" fill="#160d09"/>
+    <ellipse cx="271" cy="292" rx="7" ry="9" fill="#160d09"/>
+    <ellipse cx="248" cy="280" rx="14" ry="5" fill="#fff" opacity="0.18"/>
+
+    <!-- улыбка -->
+    <path d="M256 318 C 256 336 233 344 216 332" fill="none" stroke="#4b2e1f" stroke-width="6" stroke-linecap="round"/>
+    <path d="M256 318 C 256 336 279 344 296 332" fill="none" stroke="#4b2e1f" stroke-width="6" stroke-linecap="round"/>
+
+    <!-- дужка наушников -->
+    <path d="M126 232 C 130 112 198 72 256 72 C 314 72 382 112 386 232" fill="none" stroke="#2f4666" stroke-width="28" stroke-linecap="round"/>
+    <path d="M126 232 C 130 112 198 72 256 72 C 314 72 382 112 386 232" fill="none" stroke="url(#metal)" stroke-width="20" stroke-linecap="round"/>
+
+    <!-- мягкая вставка на дужке -->
+    <path d="M174 132 C 200 102 232 94 256 94 C 280 94 312 102 338 132" fill="none" stroke="#1f4f82" stroke-width="36" stroke-linecap="round" opacity="0.75"/>
+    <path d="M174 132 C 200 102 232 94 256 94 C 280 94 312 102 338 132" fill="none" stroke="url(#cushion)" stroke-width="28" stroke-linecap="round"/>
+    <path d="M206 112 C 232 100 280 100 306 112" fill="none" stroke="#d9f1ff" stroke-width="5" stroke-linecap="round" opacity="0.65"/>
+
+    <!-- левая чашка -->
+    <rect x="62" y="202" width="100" height="146" rx="46" fill="url(#cup)" stroke="#314b6e" stroke-width="6"/>
+    <rect x="70" y="211" width="84" height="128" rx="38" fill="none" stroke="#fff" stroke-opacity="0.35" stroke-width="4"/>
+    <rect x="98" y="216" width="56" height="118" rx="28" fill="url(#cushion)" stroke="#2b6aa8" stroke-width="5"/>
+    <rect x="108" y="230" width="11" height="68" rx="5.5" fill="#fff" opacity="0.3"/>
+    <circle cx="83" cy="252" r="6" fill="#3f5c83" opacity="0.55"/>
+
+    <!-- правая чашка -->
+    <rect x="350" y="202" width="100" height="146" rx="46" fill="url(#cup)" stroke="#314b6e" stroke-width="6"/>
+    <rect x="358" y="211" width="84" height="128" rx="38" fill="none" stroke="#fff" stroke-opacity="0.35" stroke-width="4"/>
+    <rect x="358" y="216" width="56" height="118" rx="28" fill="url(#cushion)" stroke="#2b6aa8" stroke-width="5"/>
+    <rect x="393" y="230" width="11" height="68" rx="5.5" fill="#fff" opacity="0.3"/>
+    <circle cx="429" cy="252" r="6" fill="#3f5c83" opacity="0.55"/>
+  </g>
+</svg>

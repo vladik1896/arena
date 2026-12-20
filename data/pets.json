@@ -118,6 +118,7 @@
       "id": "kapibara-meloman",
       "name": "Капибара меломан",
       "emoji": "🎧",
+      "image": "assets/pets/kapibara-meloman.svg",
       "hp": 108,
       "atk": 20,
       "spd": 5,

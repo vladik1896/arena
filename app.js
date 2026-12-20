@@ -116,6 +116,52 @@
     return Math.max(min, Math.min(max, n));
   }
 
+  // Иконка бойца: если у питомца есть картинка (поле image), показываем её,
+  // иначе — эмодзи. Так работает и на витрине, и в бою, и в модалках.
+  function petVisualHtml(pet, className) {
+    if (pet && pet.image) {
+      return `<img class="${className || 'pet-img'}" src="${escapeHtml(pet.image)}" alt="${escapeHtml(pet.emoji || '')}" draggable="false">`;
+    }
+    return escapeHtml(pet && pet.emoji ? pet.emoji : '❓');
+  }
+
+  function setPetVisual(el, pet) {
+    if (!el) return;
+    if (pet && pet.image) {
+      el.classList.add('has-img');
+      el.innerHTML = petVisualHtml(pet, 'pet-img');
+    } else {
+      el.classList.remove('has-img');
+      el.textContent = pet && pet.emoji ? pet.emoji : '';
+    }
+  }
+
+  const petImageCache = new Map();
+  const petImagePromises = new Map();
+
+  function loadPetImage(pet) {
+    if (!pet || !pet.image) return Promise.resolve(null);
+    const key = pet.image;
+    if (petImageCache.has(key)) return Promise.resolve(petImageCache.get(key));
+    if (!petImagePromises.has(key)) {
+      const promise = new Promise((resolve) => {
+        const img = new Image();
+        img.onload = () => {
+          petImageCache.set(key, img);
+          resolve(img);
+        };
+        img.onerror = () => resolve(null);
+        img.src = key;
+      });
+      petImagePromises.set(key, promise);
+    }
+    return petImagePromises.get(key);
+  }
+
+  function getLoadedPetImage(pet) {
+    return pet && pet.image && petImageCache.has(pet.image) ? petImageCache.get(pet.image) : null;
+  }
+
   function normalizeSkill(raw, fallbackName) {
     if (!raw || typeof raw !== 'object') return null;
     const hasBuff = Number(raw.buffMult) > 1;
@@ -175,6 +221,7 @@
       id: String(p.id),
       name: String(p.name).slice(0, 40),
       emoji: String(p.emoji || '❓').slice(0, 8),
+      image: typeof p.image === 'string' ? p.image.trim().slice(0, 200) : '',
       hp: clampInt(p.hp, 1, 999, 100),
       atk: clampInt(p.atk, 1, 99, 15),
       spd: clampInt(p.spd, 1, 99, 5),
@@ -688,7 +735,7 @@
       btn.setAttribute('aria-pressed', selected ? 'true' : 'false');
       btn.innerHTML = `
         <span class="pet-check" aria-hidden="true">✓</span>
-        <span class="pet-emoji" aria-hidden="true">${escapeHtml(pet.emoji)}</span>
+        <span class="pet-emoji${pet.image ? ' has-img' : ''}" aria-hidden="true">${petVisualHtml(pet, 'pet-img')}</span>
         <span class="pet-name">${escapeHtml(pet.name)}</span>
         <span class="pet-tagline">${escapeHtml(pet.tagline)}</span>
         <span class="pet-stats">
@@ -730,7 +777,12 @@
 
   function updateCta() {
     const pet = getPet(store.selectedId);
-    $('cta-pet').textContent = pet ? `${pet.emoji} ${pet.name}` : 'не выбран';
+    const el = $('cta-pet');
+    if (pet) {
+      el.innerHTML = `<span class="cta-pet-ico" aria-hidden="true">${petVisualHtml(pet, 'pet-img')}</span><span class="cta-pet-name">${escapeHtml(pet.name)}</span>`;
+    } else {
+      el.textContent = 'не выбран';
+    }
     $('btn-fight').disabled = !pet;
   }
 
@@ -777,7 +829,7 @@
 
   function openSkillsModal(pet) {
     if (!pet) return;
-    $('skills-emoji').textContent = pet.emoji;
+    setPetVisual($('skills-emoji'), pet);
     $('skills-title').textContent = pet.name;
     $('skills-tagline').textContent = pet.tagline || '';
     $('skills-stats').innerHTML = `
@@ -1002,8 +1054,8 @@
     fe.className = 'fighter fighter-enemy';
     fp.style.setProperty('--accent', playerPet.color);
     fe.style.setProperty('--accent', enemyPet.color);
-    $('player-emoji').textContent = playerPet.emoji;
-    $('enemy-emoji').textContent = enemyPet.emoji;
+    setPetVisual($('player-emoji'), playerPet);
+    setPetVisual($('enemy-emoji'), enemyPet);
     $('player-name').textContent = playerPet.name;
     $('enemy-name').textContent = enemyPet.name;
     $('battle-back').disabled = true;
@@ -1333,7 +1385,7 @@
 
     $('result-card').className = 'result-card ' + (playerWon ? 'win' : 'lose');
     $('result-title').textContent = playerWon ? 'ПОБЕДА!' : 'ПОРАЖЕНИЕ';
-    $('result-emoji').textContent = winner.emoji;
+    setPetVisual($('result-emoji'), winner);
 
     if (playerWon) {
       const enemyLabel = b.isRaid
@@ -1429,7 +1481,12 @@
       }
     };
     const fontsReady = (document.fonts && document.fonts.ready) ? document.fonts.ready : Promise.resolve();
-    Promise.race([fontsReady, sleep(700)]).then(draw, draw);
+    const imagesReady = Promise.all([loadPetImage(res.player), loadPetImage(res.enemy)]);
+    const ready = Promise.all([
+      Promise.race([fontsReady, sleep(700)]),
+      Promise.race([imagesReady, sleep(1200)]),
+    ]);
+    ready.then(draw, draw);
     $('modal-share').classList.remove('hidden');
   }
 
@@ -1608,19 +1665,44 @@
         ctx.stroke();
         ctx.globalAlpha = 1;
       }
-      // эмодзи в canvas наследует альфу fillStyle, поэтому цвет обязательно непрозрачный
-      ctx.save();
-      ctx.fillStyle = '#ffffff';
-      ctx.globalAlpha = isWinner ? 1 : 0.62;
-      ctx.textBaseline = 'middle';
-      ctx.font = `210px "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif`;
-      ctx.fillText(pet.emoji, cx, y + 8);
+      const petImg = getLoadedPetImage(pet);
+      if (petImg) {
+        // иконка-картинка: рисуем квадратом со скруглением, как на витрине и в бою
+        const side = Math.round(radius * 1.62);
+        const ix = cx - side / 2;
+        const iy = y - side / 2;
+        const ir = side * 0.22;
+        ctx.save();
+        ctx.globalAlpha = isWinner ? 1 : 0.62;
+        roundRectPath(ctx, ix, iy, side, side, ir);
+        ctx.save();
+        ctx.clip();
+        ctx.drawImage(petImg, ix, iy, side, side);
+        ctx.restore();
+        ctx.strokeStyle = rgba(accent, isWinner ? 0.9 : 0.45);
+        ctx.lineWidth = 6;
+        roundRectPath(ctx, ix, iy, side, side, ir);
+        ctx.stroke();
+        ctx.restore();
+      } else {
+        // эмодзи в canvas наследует альфу fillStyle, поэтому цвет обязательно непрозрачный
+        ctx.save();
+        ctx.fillStyle = '#ffffff';
+        ctx.globalAlpha = isWinner ? 1 : 0.62;
+        ctx.textBaseline = 'middle';
+        ctx.font = `210px "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif`;
+        ctx.fillText(pet.emoji, cx, y + 8);
+        ctx.restore();
+      }
       if (isWinner) {
+        ctx.save();
+        ctx.fillStyle = '#ffffff';
         ctx.globalAlpha = 1;
+        ctx.textBaseline = 'middle';
         ctx.font = '96px "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif';
         ctx.fillText('👑', cx, y - radius - 66);
+        ctx.restore();
       }
-      ctx.restore();
 
       // имя
       ctx.textBaseline = 'alphabetic';
